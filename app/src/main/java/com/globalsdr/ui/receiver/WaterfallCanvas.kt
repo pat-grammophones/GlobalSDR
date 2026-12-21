@@ -264,7 +264,7 @@ private fun rowDb(row: ByteArray, binsAreDb: Boolean): Float {
     for (b in row) sum += (b.toInt() and 0xff)
     val avg = sum.toFloat() / row.size.coerceAtLeast(1)
     return if (binsAreDb) {
-        -35f + (avg / 255f) * 35f
+        -35f - (avg / 220f) * 35f
     } else {
         val ratio = (avg + 1f) / 255f
         (20f * log10(ratio)).coerceIn(-120f, 0f)
