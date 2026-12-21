@@ -60,6 +60,7 @@ fun ReceiverScreen(
     LaunchedEffect(receiver) { viewModel.open(receiver) }
     val sheetState = rememberModalBottomSheetState()
     var showFrequencies by remember { mutableStateOf(false) }
+    var fineTuning by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -115,7 +116,9 @@ fun ReceiverScreen(
                                     centerHz = viewModel.centerHz,
                                     spanHz = viewModel.spanHz,
                                     onTune = { viewModel.tune(it, viewModel.mode) },
-                                    onPan = { viewModel.panTo(it) },
+                                    onPan = { viewModel.panAndTune(it) },
+                                    onPanEnd = { viewModel.finishPan() },
+                                    fineTuning = fineTuning,
                                     onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
                                     onCenterStrongest = {
                                         viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
@@ -144,6 +147,8 @@ fun ReceiverScreen(
             TuningControls(
                 frequency = viewModel.frequency,
                 mode = viewModel.mode,
+                fineTuning = fineTuning,
+                onFineTuningChange = { fineTuning = it },
                 onFrequencyChange = { viewModel.tune(it, viewModel.mode) },
                 onModeChange = { viewModel.tune(viewModel.frequency, it) },
                 onShowFrequencies = { showFrequencies = true },

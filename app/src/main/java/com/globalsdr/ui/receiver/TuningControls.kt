@@ -35,6 +35,8 @@ fun TuningControls(
     onModeChange: (DemodMode) -> Unit,
     onShowFrequencies: () -> Unit,
     onAddFrequency: () -> Unit,
+    fineTuning: Boolean,
+    onFineTuningChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editingDigit by remember { mutableStateOf<Int?>(null) }
@@ -60,6 +62,11 @@ fun TuningControls(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            FilterChip(
+                selected = fineTuning,
+                onClick = { onFineTuningChange(!fineTuning) },
+                label = { Text(if (fineTuning) "Fine" else "Fine tuning") },
+            )
             OutlinedButton(onClick = onShowFrequencies) { Text("Frequencies") }
             OutlinedButton(onClick = onAddFrequency) { Text("Add") }
         }

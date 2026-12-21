@@ -7,9 +7,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.globalsdr.domain.model.DemodMode
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
@@ -53,6 +54,8 @@ fun WaterfallCanvas(
     onPan: (Long) -> Unit,
     onZoom: (Float, Long) -> Unit,
     onCenterStrongest: () -> Unit,
+    onPanEnd: () -> Unit,
+    fineTuning: Boolean,
     frequencyHz: Long,
     filterBandwidthHz: Int = 0,
     modifier: Modifier = Modifier,
@@ -68,26 +71,114 @@ fun WaterfallCanvas(
                         .weight(1f)
                         .fillMaxSize()
                         .onSizeChanged { widthPx = it.width }
-                        .pointerInput(rows, centerHz, spanHz, widthPx) {
-                            detectDragGestures { change, _ ->
-                                change.consume()
-                                val dx = change.position.x - change.previousPosition.x
-                                val hzPerPx = SpectrumMapping.hzPerPx(spanHz, widthPx)
-                                onPan((centerHz - dx * hzPerPx).toLong())
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var startX = down.position.x
+                                var startY = down.position.y
+                                var startCenter = centerHz
+                                var startSpan = spanHz
+                                var startWidth = widthPx
+                                var startFine = fineTuning
+                                var dragging = false
+                                var horizontal = false
+                                var pinch = false
+                                var pinchStartDistance = 0f
+                                var pinchStartCenter = centerHz
+                                var pinchStartSpan = spanHz
+                                var pinchStartWidth = widthPx
+                                var lastTapTime = 0L
+                                var lastTapX = 0f
+                                var lastTapY = 0f
+                                var finished = false
+                                while (!finished) {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.filter { it.pressed }
+                                    if (pressed.isEmpty()) {
+                                        if (!dragging &&
+                                            hypot(down.position.x - startX, down.position.y - startY) <= 8f
+                                        ) {
+                                            val now = System.currentTimeMillis()
+                                            if (now - lastTapTime < 300L &&
+                                                abs(down.position.x - lastTapX) < 20f &&
+                                                abs(down.position.y - lastTapY) < 20f
+                                            ) {
+                                                onCenterStrongest()
+                                            } else {
+                                                lastTapTime = now
+                                                lastTapX = down.position.x
+                                                lastTapY = down.position.y
+                                            }
+                                        }
+                                        finished = true
+                                        break
+                                    }
+                                    if (pressed.size >= 2) {
+                                        val positions = pressed.map { it.position }
+                                        val distance = hypot(
+                                            positions[0].x - positions[1].x,
+                                            positions[0].y - positions[1].y,
+                                        )
+                                        val centroidX = (positions[0].x + positions[1].x) / 2f
+                                        if (!pinch) {
+                                            pinch = true
+                                            pinchStartDistance = distance
+                                            pinchStartCenter = centerHz
+                                            pinchStartSpan = spanHz
+                                            pinchStartWidth = widthPx
+                                        } else if (pinchStartDistance > 0f) {
+                                            val zoom = (distance / pinchStartDistance).toFloat()
+                                            if (zoom != 1f) {
+                                                onZoom(
+                                                    zoom,
+                                                    SpectrumMapping.freqAt(
+                                                        pinchStartCenter, pinchStartSpan, pinchStartWidth, centroidX,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    } else {
+                                        val change = pressed.first()
+                                        // Transitioning from a two-finger pinch to a single
+                                        // finger: re-anchor the drag to the current span/width
+                                        // so the first post-pinch move is continuous.
+                                        if (pinch) {
+                                            startCenter = centerHz
+                                            startSpan = spanHz
+                                            startWidth = widthPx
+                                            startFine = fineTuning
+                                            startX = change.position.x
+                                            startY = change.position.y
+                                            dragging = false
+                                            horizontal = false
+                                            pinch = false
+                                        }
+                                        val dx = change.position.x - startX
+                                        val dy = change.position.y - startY
+                                        if (!dragging && hypot(dx, dy) > 8f) {
+                                            dragging = true
+                                            horizontal = abs(dx) > abs(dy)
+                                            if (horizontal) change.consume()
+                                        }
+                                        if (dragging && horizontal) {
+                                            change.consume()
+                                            val newCenter = DragMapping.newCenter(
+                                                startCenter,
+                                                startSpan,
+                                                startWidth,
+                                                startX,
+                                                change.position.x,
+                                                startFine,
+                                            )
+                                            onPan(newCenter)
+                                        }
+                                        // Vertical movement is left unconsumed so a parent
+                                        // scroll can take it; no tuning on vertical drags.
+                                    }
+                                }
+                                onPanEnd()
                             }
-                        }
-                        .pointerInput(centerHz, spanHz, widthPx) {
-                            detectTransformGestures { centroid, pan, zoom, rotation ->
-                                onZoom(zoom, SpectrumMapping.freqAt(centerHz, spanHz, widthPx, centroid.x))
-                            }
-                        }
-                        .pointerInput(centerHz, spanHz, widthPx) {
-                            detectTapGestures(
-                                onTap = { offset ->
-                                    onTune(SpectrumMapping.freqAt(centerHz, spanHz, widthPx, offset.x))
-                                },
-                                onDoubleTap = { onCenterStrongest() },
-                            )
                         },
                 ) {
                     val w = size.width

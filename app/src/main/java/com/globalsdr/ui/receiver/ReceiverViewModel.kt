@@ -41,6 +41,36 @@ internal object SpectrumMapping {
     }
 }
 
+internal object DragMapping {
+    /** Fine dragging factor: 10x smaller frequency steps than normal dragging. */
+    const val FINE_FACTOR = 0.1
+
+    /** Frequency change for [pixelMovement] at the start span/width. */
+    fun frequencyChange(
+        startSpanHz: Long,
+        startWidthPx: Int,
+        pixelMovement: Float,
+        fine: Boolean,
+    ): Double {
+        if (startWidthPx <= 0 || startSpanHz <= 0) return 0.0
+        val factor = if (fine) FINE_FACTOR else 1.0
+        return pixelMovement.toDouble() * startSpanHz.toDouble() / startWidthPx.toDouble() * factor
+    }
+
+    /** New centre after a horizontal drag, computed from the drag start anchor. */
+    fun newCenter(
+        startCenterHz: Long,
+        startSpanHz: Long,
+        startWidthPx: Int,
+        startX: Float,
+        currentX: Float,
+        fine: Boolean,
+    ): Long {
+        val change = frequencyChange(startSpanHz, startWidthPx, currentX - startX, fine)
+        return (startCenterHz - change).toLong()
+    }
+}
+
 internal object ZoomSpan {
     const val MIN_HZ = 50_000L
     const val MAX_HZ = 20_000_000L
@@ -315,6 +345,48 @@ class ReceiverViewModel(
 
     fun panTo(newCenter: Long) {
         centerHz = newCenter
+    }
+
+    /**
+     * Drag tuning: update the display centre and receiver frequency together.
+     * Sends are coalesced to avoid flooding the WebSocket; the final position
+     * is sent by [finishPan] when the gesture ends.
+     */
+    private var lastTuneAt = 0L
+    private var pendingTune: Long? = null
+    private var tuneJob: Job? = null
+
+    fun panAndTune(newCenter: Long) {
+        centerHz = newCenter
+        frequency = newCenter
+        val now = System.currentTimeMillis()
+        if (now - lastTuneAt >= 50L) {
+            lastTuneAt = now
+            pendingTune = null
+            tuneJob?.cancel()
+            tuneJob = null
+            val target = newCenter
+            tuneJob = viewModelScope.launch { connection?.tune(target, mode) }
+        } else {
+            pendingTune = newCenter
+            tuneJob?.cancel()
+            tuneJob = viewModelScope.launch {
+                delay((50L - (now - lastTuneAt)).coerceAtLeast(0L))
+                val target = pendingTune ?: return@launch
+                pendingTune = null
+                lastTuneAt = System.currentTimeMillis()
+                connection?.tune(target, mode)
+            }
+        }
+    }
+
+    fun finishPan() {
+        val target = pendingTune ?: return
+        pendingTune = null
+        tuneJob?.cancel()
+        tuneJob = null
+        lastTuneAt = System.currentTimeMillis()
+        tuneJob = viewModelScope.launch { connection?.tune(target, mode) }
     }
 
     fun zoom(factor: Float, anchorHz: Long? = null) {
