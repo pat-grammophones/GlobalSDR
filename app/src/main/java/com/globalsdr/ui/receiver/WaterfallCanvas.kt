@@ -10,13 +10,17 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import com.globalsdr.domain.model.DemodMode
 import kotlin.math.max
@@ -30,29 +34,37 @@ fun WaterfallCanvas(
     spanHz: Long,
     onTune: (Long) -> Unit,
     onPan: (Long) -> Unit,
-    onZoom: (Float) -> Unit,
+    onZoom: (Float, Long) -> Unit,
     onCenterStrongest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val bitmap = remember(rows, latest) { buildWaterfallBitmap(rows) }
+    var widthPx by remember { mutableIntStateOf(0) }
+    // Map pixels to Hz using the real canvas width, not a hardcoded 300px.
+    fun hzPerPx(): Float = if (widthPx > 0) spanHz / widthPx.toFloat() else spanHz / 300f
+    fun freqAt(x: Float): Long = (centerHz - (x - widthPx / 2f) * hzPerPx()).toLong()
+
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(rows, latest, centerHz, spanHz) {
+            .onSizeChanged { widthPx = it.width }
+            .pointerInput(rows, latest, centerHz, spanHz, widthPx) {
                 detectDragGestures { change, _ ->
                     change.consume()
                     val dx = change.position.x - change.previousPosition.x
-                    val hzPerPx = spanHz / 300f
-                    onPan((centerHz - dx * hzPerPx).toLong())
+                    onPan((centerHz - dx * hzPerPx()).toLong())
                 }
             }
-            .pointerInput(centerHz, spanHz) {
+            .pointerInput(centerHz, spanHz, widthPx) {
                 detectTransformGestures { centroid: Offset, pan: Offset, zoom: Float, rotation: Float ->
-                    onZoom(zoom)
+                    // Zoom about the point under the fingers so the spectrum under
+                    // the cursor stays put instead of zooming around the centre.
+                    onZoom(zoom, freqAt(centroid.x))
                 }
             }
-            .pointerInput(centerHz, spanHz) {
+            .pointerInput(centerHz, spanHz, widthPx) {
                 detectTapGestures(
+                    onTap = { offset -> onTune(freqAt(offset.x)) },
                     onDoubleTap = { onCenterStrongest() },
                 )
             },

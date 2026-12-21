@@ -276,8 +276,15 @@ class ReceiverViewModel(
         centerHz = newCenter
     }
 
-    fun zoom(factor: Float) {
-        val next = (spanHz.toDouble() / factor.coerceAtLeast(0.1f)).toLong().coerceIn(50_000L, 20_000_000L)
+    fun zoom(factor: Float, anchorHz: Long? = null) {
+        val oldSpan = spanHz.toDouble()
+        val next = (oldSpan / factor.coerceAtLeast(0.1f)).toLong().coerceIn(50_000L, 20_000_000L)
+        val newSpan = next.toDouble()
+        if (anchorHz != null && oldSpan > 0) {
+            // Keep the anchor frequency at the same relative position after the span change.
+            val frac = (anchorHz - centerHz) / oldSpan
+            centerHz = (anchorHz - frac * newSpan).toLong()
+        }
         spanHz = next
     }
 

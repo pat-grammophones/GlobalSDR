@@ -104,7 +104,7 @@ fun ReceiverScreen(
                         spanHz = viewModel.spanHz,
                         onTune = { viewModel.tune(it, viewModel.mode) },
                         onPan = { viewModel.panTo(it) },
-                        onZoom = { viewModel.zoom(it) },
+                        onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
                         onCenterStrongest = {
                             viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
                         },
