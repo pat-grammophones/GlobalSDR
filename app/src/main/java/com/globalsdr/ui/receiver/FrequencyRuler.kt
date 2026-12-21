@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -26,22 +27,30 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class RulerTicks(val majorHz: Long, val minorHz: Long, val majors: List<Long>)
+data class RulerTicks(
+    val majorHz: Long,
+    val mediumHz: Long,
+    val minorHz: Long,
+    val majors: List<Long>,
+)
+
+private val NICE_STEPS = longArrayOf(
+    500, 1_000, 2_000, 2_500, 5_000, 10_000, 20_000, 25_000, 50_000,
+    100_000, 200_000, 250_000, 500_000, 1_000_000, 2_000_000, 2_500_000, 5_000_000,
+)
 
 fun computeRulerTicks(centerHz: Long, spanHz: Long, widthPx: Int): RulerTicks {
-    if (widthPx <= 0 || spanHz <= 0) return RulerTicks(0, 0, emptyList())
+    if (widthPx <= 0 || spanHz <= 0) return RulerTicks(0, 0, 0, emptyList())
     val hzPerPx = spanHz / widthPx.toFloat()
-    val candidates = longArrayOf(
-        500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000,
-    )
-    var major = candidates.last()
-    for (c in candidates) {
-        if (c / hzPerPx >= 70f) {
+    var major = NICE_STEPS.last()
+    for (c in NICE_STEPS) {
+        if (c / hzPerPx >= 90f) {
             major = c
             break
         }
     }
-    val minor = major / 5
+    val medium = major / 5
+    val minor = major / 10
     val left = centerHz - spanHz / 2
     val end = centerHz + spanHz / 2
     val start = ((left + major - 1) / major) * major
@@ -52,7 +61,7 @@ fun computeRulerTicks(centerHz: Long, spanHz: Long, widthPx: Int): RulerTicks {
             f += major
         }
     }
-    return RulerTicks(major, minor, majors)
+    return RulerTicks(major, medium, minor, majors)
 }
 
 private fun formatFrequency(freq: Long, stepHz: Long): String {
@@ -75,8 +84,23 @@ fun FrequencyRuler(
     var widthPx by remember { mutableIntStateOf(0) }
     val ticks = remember(centerHz, spanHz, widthPx) { computeRulerTicks(centerHz, spanHz, widthPx) }
     val density = LocalDensity.current
-    val halfLabel = with(density) { 32.dp.toPx() }
+    val halfMajor = with(density) { 32.dp.toPx() }
+    val halfMedium = with(density) { 24.dp.toPx() }
     val leftHz = centerHz - spanHz / 2
+    val rightHz = centerHz + spanHz / 2
+    val hzPerPx = if (widthPx > 0) spanHz / widthPx.toFloat() else 0f
+    val showMediumLabels = ticks.mediumHz > 0 && hzPerPx > 0f && ticks.mediumHz / hzPerPx >= 100f
+
+    val labels = buildList {
+        ticks.majors.forEach { add(it to true) }
+        if (showMediumLabels) {
+            var f = ((leftHz + ticks.mediumHz - 1) / ticks.mediumHz) * ticks.mediumHz
+            while (f <= rightHz) {
+                if (f % ticks.majorHz != 0L) add(f to false)
+                f += ticks.mediumHz
+            }
+        }
+    }
 
     Box(modifier = modifier) {
         Canvas(Modifier.fillMaxSize().onSizeChanged { widthPx = it.width }) {
@@ -84,31 +108,52 @@ fun FrequencyRuler(
             val h = size.height
             drawRect(Color(0xFF0B0E13))
             if (ticks.majorHz > 0) {
-                ticks.majors.forEachIndexed { index, f ->
+                var f = ((leftHz + ticks.minorHz - 1) / ticks.minorHz) * ticks.minorHz
+                while (f <= rightHz) {
+                    val isMajor = f % ticks.majorHz == 0L
+                    val isMedium = !isMajor && f % ticks.mediumHz == 0L
                     val x = ((f - leftHz) * w / spanHz).toFloat()
-                    drawLine(Color(0xAAFFFFFF), Offset(x, h - 8f), Offset(x, h), strokeWidth = 1.5f)
-                    if (index > 0) {
-                        var m = ticks.majors[index - 1] + ticks.minorHz
-                        while (m < f) {
-                            val mx = ((m - leftHz) * w / spanHz).toFloat()
-                            drawLine(Color(0x66FFFFFF), Offset(mx, h - 4f), Offset(mx, h), strokeWidth = 1f)
-                            m += ticks.minorHz
-                        }
+                    val length = when {
+                        isMajor -> 10f
+                        isMedium -> 6f
+                        else -> 3f
                     }
+                    val argb = when {
+                        isMajor -> 0xAAFFFFFF
+                        isMedium -> 0x88FFFFFF
+                        else -> 0x55FFFFFF
+                    }
+                    drawLine(Color(argb), Offset(x, h - length), Offset(x, h), strokeWidth = if (isMajor) 1.5f else 1f)
+                    f += ticks.minorHz
                 }
+
+                val xc = ((centerHz - leftHz) * w / spanHz).toFloat()
+                val triangle = Path().apply {
+                    moveTo(xc - 6f, 0f)
+                    lineTo(xc + 6f, 0f)
+                    lineTo(xc, 7f)
+                    close()
+                }
+                drawPath(triangle, Color(0xFFFFD34A))
+                drawLine(Color(0x66FFD34A), Offset(xc, 8f), Offset(xc, h), strokeWidth = 1f)
             }
         }
 
-        ticks.majors.forEach { f ->
-            val x = ((f - leftHz) * widthPx / spanHz).toFloat()
+        labels.forEach { (freq, isMajor) ->
+            val x = ((freq - leftHz) * widthPx / spanHz).toFloat()
             Text(
-                text = formatFrequency(f, ticks.majorHz),
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 9.sp,
+                text = formatFrequency(freq, if (isMajor) ticks.majorHz else ticks.mediumHz),
+                color = if (isMajor) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.6f),
+                fontSize = if (isMajor) 9.sp else 8.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .offset { IntOffset((x - halfLabel).roundToInt(), 1) }
-                    .width(64.dp),
+                    .offset {
+                        IntOffset(
+                            (x - if (isMajor) halfMajor else halfMedium).roundToInt(),
+                            1,
+                        )
+                    }
+                    .width(if (isMajor) 64.dp else 48.dp),
             )
         }
     }
