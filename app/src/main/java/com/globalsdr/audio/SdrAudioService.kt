@@ -234,12 +234,11 @@ class SdrAudioService : MediaSessionService() {
     }
 
     private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(NotificationManager::class.java) ?: return
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "SDR audio", NotificationManager.IMPORTANCE_LOW),
-            )
-        }
+        // minSdk is 26 (Android 8), so notification channels always exist.
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "SDR audio", NotificationManager.IMPORTANCE_LOW),
+        )
     }
 
     override fun onDestroy() {
