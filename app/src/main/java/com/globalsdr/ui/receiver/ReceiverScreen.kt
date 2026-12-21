@@ -97,20 +97,29 @@ fun ReceiverScreen(
                 )
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    WaterfallCanvas(
-                        rows = viewModel.waterfallRows.toList(),
-                        latest = viewModel.waterfallRows.firstOrNull(),
-                        centerHz = viewModel.centerHz,
-                        spanHz = viewModel.spanHz,
-                        onTune = { viewModel.tune(it, viewModel.mode) },
-                        onPan = { viewModel.panTo(it) },
-                        onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
-                        onCenterStrongest = {
-                            viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
-                        },
-                        frequencyHz = viewModel.frequency,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxWidth().weight(1f)) {
+                            WaterfallCanvas(
+                                rows = viewModel.waterfallRows.toList(),
+                                latest = viewModel.waterfallRows.firstOrNull(),
+                                centerHz = viewModel.centerHz,
+                                spanHz = viewModel.spanHz,
+                                onTune = { viewModel.tune(it, viewModel.mode) },
+                                onPan = { viewModel.panTo(it) },
+                                onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
+                                onCenterStrongest = {
+                                    viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
+                                },
+                                frequencyHz = viewModel.frequency,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        FrequencyRuler(
+                            centerHz = viewModel.centerHz,
+                            spanHz = viewModel.spanHz,
+                            modifier = Modifier.fillMaxWidth().height(32.dp),
+                        )
+                    }
                 }
                 WaterfallLegend(
                     modifier = Modifier

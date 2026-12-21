@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.globalsdr.domain.model.DemodMode
@@ -114,51 +115,54 @@ fun WaterfallCanvas(
 
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                repeat(9) { i ->
-                    val freq = SpectrumMapping.freqAt(centerHz, spanHz, widthPx, widthPx * (i + 1) / 10f)
-                    Text(String.format(Locale.US, "%.3f MHz", freq / 1_000_000.0), color = Color.White, fontSize = 10.sp)
-                }
-            }
         }
 
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .fillMaxHeight()
-                .width(72.dp)
+                .width(112.dp)
                 .background(Color(0x99000000).copy(alpha = 0.55f)),
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val n = rows.size
-                if (n > 1) {
-                    var prevX = 0f
-                    var prevY = 0f
-                    for (i in 0 until n) {
-                        val db = rowDb(rows[i])
-                        val x = 10f + ((db + 120f) / 120f) * (w - 20f)
-                        val y = h * i / (n - 1)
-                        if (i == 0) {
-                            prevX = x
-                            prevY = y
-                        } else {
-                            drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
-                            prevX = x
-                            prevY = y
+            Row(Modifier.fillMaxSize()) {
+                Canvas(Modifier.weight(1f).fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val n = rows.size
+                    if (n > 1) {
+                        var prevX = 0f
+                        var prevY = 0f
+                        for (i in 0 until n) {
+                            val db = rowDb(rows[i])
+                            val x = 10f + ((db + 120f) / 120f) * (w - 20f)
+                            val y = h * i / (n - 1)
+                            if (i == 0) {
+                                prevX = x
+                                prevY = y
+                            } else {
+                                drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
+                                prevX = x
+                                prevY = y
+                            }
                         }
                     }
+                    drawLine(Color(0x66FFFFFF), Offset(10f, 0f), Offset(10f, h), strokeWidth = 1f)
+                    drawLine(Color(0x66FFFFFF), Offset(w - 10f, 0f), Offset(w - 10f, h), strokeWidth = 1f)
                 }
-                drawLine(Color(0x66FFFFFF), Offset(10f, 0f), Offset(10f, h), strokeWidth = 1f)
-                drawLine(Color(0x66FFFFFF), Offset(w - 10f, 0f), Offset(w - 10f, h), strokeWidth = 1f)
+                Column(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .fillMaxHeight()
+                        .padding(start = 2.dp),
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    var db = -120
+                    while (db <= 0) {
+                        Text(text = "$db", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, textAlign = TextAlign.Center)
+                        db += 20
+                    }
+                }
             }
-            Text("dB", color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
         }
 
         Box(
