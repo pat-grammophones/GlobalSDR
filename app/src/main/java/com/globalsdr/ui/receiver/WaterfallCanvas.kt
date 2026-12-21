@@ -6,10 +6,10 @@ package com.globalsdr.ui.receiver
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,12 +33,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.globalsdr.domain.model.DemodMode
 import java.util.Locale
+import kotlin.math.log10
 import kotlin.math.roundToInt
 
 @Composable
@@ -51,7 +51,6 @@ fun WaterfallCanvas(
     onPan: (Long) -> Unit,
     onZoom: (Float, Long) -> Unit,
     onCenterStrongest: () -> Unit,
-    times: List<Long>,
     frequencyHz: Long,
     modifier: Modifier = Modifier,
 ) {
@@ -128,32 +127,38 @@ fun WaterfallCanvas(
             }
         }
 
-        Column(
+        Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .fillMaxHeight()
                 .width(72.dp)
                 .background(Color(0x99000000).copy(alpha = 0.55f)),
-            verticalArrangement = Arrangement.SpaceEvenly,
-            horizontalAlignment = Alignment.End,
         ) {
-            val count = 11
-            val last = times.lastIndex
-            if (last >= 0) {
-                for (k in 0 until count) {
-                    val idx = (last * k / (count - 1)).coerceIn(0, last)
-                    val elapsedMs = times[0] - times[idx]
-                    val mins = elapsedMs / 60_000
-                    val secs = (elapsedMs % 60_000) / 1000
-                    val ms = elapsedMs % 1000
-                    val label = when {
-                        k == 0 -> "now"
-                        mins > 0 -> "${mins}m${secs}s${ms}ms"
-                        else -> "${secs}s${ms}ms"
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val n = rows.size
+                if (n > 1) {
+                    var prevX = 0f
+                    var prevY = 0f
+                    for (i in 0 until n) {
+                        val db = rowDb(rows[i])
+                        val x = 10f + ((db + 120f) / 120f) * (w - 20f)
+                        val y = h * i / (n - 1)
+                        if (i == 0) {
+                            prevX = x
+                            prevY = y
+                        } else {
+                            drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
+                            prevX = x
+                            prevY = y
+                        }
                     }
-                    Text(label, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
                 }
+                drawLine(Color(0x66FFFFFF), Offset(10f, 0f), Offset(10f, h), strokeWidth = 1f)
+                drawLine(Color(0x66FFFFFF), Offset(w - 10f, 0f), Offset(w - 10f, h), strokeWidth = 1f)
             }
+            Text("dB", color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
         }
 
         Box(
@@ -165,6 +170,14 @@ fun WaterfallCanvas(
             Text(String.format(Locale.US, "%.6f MHz", frequencyHz / 1_000_000.0), color = Color.White, fontSize = 12.sp)
         }
     }
+}
+
+private fun rowDb(row: ByteArray): Float {
+    var sum = 0L
+    for (b in row) sum += (b.toInt() and 0xff)
+    val avg = sum.toFloat() / row.size.coerceAtLeast(1)
+    val ratio = (avg + 1f) / 255f
+    return (20f * log10(ratio)).coerceIn(-120f, 0f)
 }
 
 private fun buildWaterfallBitmap(rows: List<ByteArray>): Bitmap? {

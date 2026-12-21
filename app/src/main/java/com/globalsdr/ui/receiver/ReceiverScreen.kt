@@ -108,7 +108,6 @@ fun ReceiverScreen(
                         onCenterStrongest = {
                             viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
                         },
-                        times = viewModel.waterfallTimes,
                         frequencyHz = viewModel.frequency,
                         modifier = Modifier.fillMaxSize(),
                     )
