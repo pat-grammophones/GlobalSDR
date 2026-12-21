@@ -62,7 +62,7 @@ fun SpectrumCanvas(
     spanHz: Long,
     frequencyHz: Long,
     modifier: Modifier = Modifier,
-    /** Signed OpenWebRX FFT values in centi-dB; preferred over [bins]. */
+    /** Signed OpenWebRX FFT values in centi-dB (e.g. -6812 = -68.12 dB); preferred over [bins]. */
     spectrumCentidB: ShortArray? = null,
 ) {
     var heightPx by remember { mutableIntStateOf(0) }
@@ -95,10 +95,10 @@ fun SpectrumCanvas(
                 signed != null && signed.size > 1 -> {
                     val n = signed.size
                     var prevX = spectrumX(0, n, w)
-                    var prevY = spectrumDbY(signed[0] / 100f, h)
+                    var prevY = spectrumDbY(signed[0].toFloat() / 100f, h)
                     for (i in 1 until n) {
                         val x = spectrumX(i, n, w)
-                        val y = spectrumDbY(signed[i] / 100f, h)
+                        val y = spectrumDbY(signed[i].toFloat() / 100f, h)
                         drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
                         prevX = x
                         prevY = y

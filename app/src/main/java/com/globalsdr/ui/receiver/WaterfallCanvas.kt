@@ -213,7 +213,12 @@ fun WaterfallCanvas(
                         var prevY = 0f
                         for (i in 0 until n) {
                             val db = rowDb(rows[i], binsAreDb)
-                            val x = 10f + ((db + 120f) / 120f) * (w - 20f)
+                            val t = if (binsAreDb) {
+                                ((db + 120f) / 90f).coerceIn(0f, 1f)
+                            } else {
+                                ((db + 120f) / 120f).coerceIn(0f, 1f)
+                            }
+                            val x = 10f + t * (w - 20f)
                             val y = h * i / (n - 1)
                             if (i == 0) {
                                 prevX = x
@@ -259,7 +264,7 @@ private fun rowDb(row: ByteArray, binsAreDb: Boolean): Float {
     for (b in row) sum += (b.toInt() and 0xff)
     val avg = sum.toFloat() / row.size.coerceAtLeast(1)
     return if (binsAreDb) {
-        -120f + (avg / 255f) * 120f
+        -30f + (avg / 255f) * 90f
     } else {
         val ratio = (avg + 1f) / 255f
         (20f * log10(ratio)).coerceIn(-120f, 0f)

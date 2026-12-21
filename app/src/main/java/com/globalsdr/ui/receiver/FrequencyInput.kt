@@ -133,7 +133,7 @@ fun FrequencyInputField(
             modifier = Modifier
                 .onFocusChanged { state ->
                     focused = state.isFocused
-                    if (state.isFocused && textFieldValue.selection.start == textFieldValue.selection.end && textFieldValue.text.isNotEmpty()) {
+                    if (state.isFocused && textFieldValue.text.isNotEmpty()) {
                         textFieldValue = textFieldValue.copy(
                             selection = TextRange(0, textFieldValue.text.length),
                         )

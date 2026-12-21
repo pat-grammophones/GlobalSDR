@@ -7,6 +7,7 @@ import android.util.Log
 import com.globalsdr.BuildConfig
 import com.globalsdr.domain.model.DemodMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
 object OpenWebRxProtocol {
@@ -269,6 +270,19 @@ object OpenWebRxProtocol {
         }
         return out
     }
+
+    /** Waterfall dB window: -120 dB at the bottom, -30 dB at the bright top. */
+    internal const val WATERFALL_DB_MIN = -120f
+    internal const val WATERFALL_DB_MAX = -30f
+
+    /** Map signed dB to a waterfall byte (0 = [WATERFALL_DB_MIN], 255 = [WATERFALL_DB_MAX]). */
+    internal fun dbToBin(db: Float): Int {
+        val t = ((db - WATERFALL_DB_MIN) / (WATERFALL_DB_MAX - WATERFALL_DB_MIN)).coerceIn(0f, 1f)
+        return (t * 255f).roundToInt().coerceIn(0, 255)
+    }
+
+    /** FFT samples are signed centi-dB (e.g. -6812 = -68.12 dB); convert before display. */
+    internal fun centidbToDb(centidb: Short): Float = centidb / 100f
 
     private val fftStepSizeTable = intArrayOf(
         7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,

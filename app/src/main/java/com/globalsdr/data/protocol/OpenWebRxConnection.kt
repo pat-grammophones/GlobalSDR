@@ -177,8 +177,9 @@ class OpenWebRxConnection(
 
     private fun emitSpectrum(samples: ShortArray) {
         // OpenWebRX FFT ADPCM: the first COMPRESS_FFT_PAD_N samples are encoder
-        // padding. The decoded values are signed centi-dB; preserve their sign
-        // for the spectrum plot (the waterfall keeps a magnitude byte view).
+        // padding. The decoder emits signed centi-dB (observed -6812..-3643 =
+        // -68..-36 dB). Preserve the sign and divide by 100 once; do not abs()
+        // or treat the raw values as dB, or the waterfall washes out.
         val first = 10
         if (samples.size <= first) return
         val centidb = samples.copyOfRange(first, samples.size)
@@ -194,9 +195,7 @@ class OpenWebRxConnection(
             ),
         )
         val bins = ByteArray(centidb.size) { i ->
-            val db = centidb[i] / 100f
-            val t = ((db + 120f) / 120f).coerceIn(0f, 1f)
-            (t * 255f).roundToInt().coerceIn(0, 255).toByte()
+            OpenWebRxProtocol.dbToBin(OpenWebRxProtocol.centidbToDb(centidb[i])).toByte()
         }
         emitWaterfall(
             WaterfallFrame(
