@@ -1,1 +1,15 @@
+# GlobalSDR for iPhone
 
+Native iOS version of the GlobalSDR Android app.
+
+## Planned features
+- OpenWebRX, WebSDR and KiwiSDR support
+- Receiver map and list
+- Search and filters
+- Favourites and saved frequencies
+- Audio playback and controls
+- Background audio
+- Shareable tuning links
+
+## Development
+The iOS app will be built using Swift and SwiftUI.
