@@ -133,7 +133,7 @@ fun WaterfallCanvas(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .fillMaxHeight()
-                .width(58.dp)
+                .width(72.dp)
                 .background(Color(0x99000000).copy(alpha = 0.55f)),
             verticalArrangement = Arrangement.SpaceEvenly,
             horizontalAlignment = Alignment.End,
@@ -142,9 +142,13 @@ fun WaterfallCanvas(
             times.forEachIndexed { i, t ->
                 if (i % step == 0) {
                     val elapsed = (times.firstOrNull()?.let { it - t } ?: 0L) / 1000
+                    val mins = elapsed / 60_000
+                    val secs = (elapsed % 60_000) / 1000
+                    val ms = elapsed % 1000
                     val label = when {
                         i == 0 -> "now"
-                        else -> "${elapsed}ms"
+                        mins > 0 -> "${mins}m${secs}s${ms}ms"
+                        else -> "${secs}s${ms}ms"
                     }
                     Text(label, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
                 }
