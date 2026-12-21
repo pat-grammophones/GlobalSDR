@@ -107,6 +107,7 @@ class ReceiverViewModel(
     var state by mutableStateOf(ConnectionState.DISCONNECTED)
         private set
     var errorMessage by mutableStateOf<String?>(null)
+    var frequencyMessage by mutableStateOf<String?>(null)
         private set
     var alternatives by mutableStateOf<List<SdrReceiver>>(emptyList())
         private set
@@ -292,6 +293,18 @@ class ReceiverViewModel(
     }
 
     fun tune(newFrequency: Long, newMode: DemodMode) {
+        val minHz = centerHz - spanHz / 2
+        val maxHz = centerHz + spanHz / 2
+        if (centerHz > 0 && spanHz > 0 && (newFrequency < minHz || newFrequency > maxHz)) {
+            frequencyMessage = String.format(
+                "%.3f MHz is outside this receiver's range (%.3f-%.3f MHz)",
+                newFrequency / 1_000_000.0,
+                minHz / 1_000_000.0,
+                maxHz / 1_000_000.0,
+            )
+            return
+        }
+        frequencyMessage = null
         frequency = newFrequency
         mode = newMode
         val hash = receiver?.urlHash

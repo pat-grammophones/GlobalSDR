@@ -271,18 +271,17 @@ object OpenWebRxProtocol {
         return out
     }
 
-    /** Waterfall dB window: -70 dB at the bottom, -35 dB at the bright top. */
+    /** Waterfall dB window: -70 dB at the weakest/navy end, -45 dB at the strongest/yellow end. */
     internal const val WATERFALL_DB_MIN = -70f
-    internal const val WATERFALL_DB_MAX = -35f
+    internal const val WATERFALL_DB_MAX = -45f
 
     /**
-     * Map signed dB to an inverted waterfall byte: strong signals (near
-     * [WATERFALL_DB_MAX]) become 0 (dark), weak signals (near
-     * [WATERFALL_DB_MIN]) become 220 (bright yellow). Capped below white.
+     * Map signed dB to a waterfall byte: weakest (near [WATERFALL_DB_MIN])
+     * is 0 (deep navy), strongest (near [WATERFALL_DB_MAX]) is 255 (yellow).
      */
     internal fun dbToBin(db: Float): Int {
         val t = ((db - WATERFALL_DB_MIN) / (WATERFALL_DB_MAX - WATERFALL_DB_MIN)).coerceIn(0f, 1f)
-        return (220f - t * 220f).roundToInt().coerceIn(0, 220)
+        return (t * 255f).roundToInt().coerceIn(0, 255)
     }
 
     /** FFT samples are signed centi-dB (e.g. -6812 = -68.12 dB); convert before display. */

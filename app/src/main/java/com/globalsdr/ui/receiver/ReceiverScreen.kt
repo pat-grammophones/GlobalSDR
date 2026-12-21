@@ -62,7 +62,14 @@ fun ReceiverScreen(
     var showFrequencies by remember { mutableStateOf(false) }
     var fineTuning by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
-    val frequencyRange = remember(receiver.band) { frequencyRangeFor(receiver.band) }
+    val frequencyRange = remember(receiver.band, viewModel.centerHz, viewModel.spanHz) {
+                                if (viewModel.centerHz > 0 && viewModel.spanHz > 0)
+                                    FrequencyRange(
+                                        viewModel.centerHz - viewModel.spanHz / 2,
+                                        viewModel.centerHz + viewModel.spanHz / 2,
+                                    )
+                                else frequencyRangeFor(receiver.band)
+                            }
 
     Scaffold(
         topBar = {
@@ -134,6 +141,7 @@ fun ReceiverScreen(
                             FrequencyRuler(
                                 centerHz = viewModel.centerHz,
                                 spanHz = viewModel.spanHz,
+                                frequencyHz = viewModel.frequency,
                                 modifier = Modifier.fillMaxWidth().height(32.dp),
                             )
                         }
@@ -174,6 +182,14 @@ fun ReceiverScreen(
                 onAgcChange = viewModel::changeAgc,
                 modifier = Modifier.fillMaxWidth(),
             )
+            viewModel.frequencyMessage?.let { msg ->
+                Text(
+                    msg,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             if (viewModel.errorMessage != null) {
                 ErrorCard(
                     message = viewModel.errorMessage ?: "",

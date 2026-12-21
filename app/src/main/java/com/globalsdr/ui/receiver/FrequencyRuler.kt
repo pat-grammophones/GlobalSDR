@@ -79,6 +79,7 @@ private fun formatFrequency(freq: Long, stepHz: Long): String {
 fun FrequencyRuler(
     centerHz: Long,
     spanHz: Long,
+    frequencyHz: Long = centerHz,
     modifier: Modifier = Modifier,
 ) {
     var widthPx by remember { mutableIntStateOf(0) }
@@ -127,15 +128,20 @@ fun FrequencyRuler(
                     f += ticks.minorHz
                 }
 
-                val xc = ((centerHz - leftHz) * w / spanHz).toFloat()
-                val triangle = Path().apply {
-                    moveTo(xc - 6f, 0f)
-                    lineTo(xc + 6f, 0f)
-                    lineTo(xc, 7f)
-                    close()
+                val fx = ((frequencyHz - leftHz) * w / spanHz).toFloat()
+                if (frequencyHz >= leftHz && frequencyHz <= rightHz) {
+                    val triangle = Path().apply {
+                        moveTo(fx - 6f, 0f)
+                        lineTo(fx + 6f, 0f)
+                        lineTo(fx, 7f)
+                        close()
+                    }
+                    drawPath(triangle, Color(0xFFFFD34A))
+                    drawLine(Color(0x66FFD34A), Offset(fx, 8f), Offset(fx, h), strokeWidth = 1f)
                 }
-                drawPath(triangle, Color(0xFFFFD34A))
-                drawLine(Color(0x66FFD34A), Offset(xc, 8f), Offset(xc, h), strokeWidth = 1f)
+                // Keep a faint center tick so the span reference is still visible.
+                val xc = ((centerHz - leftHz) * w / spanHz).toFloat()
+                drawLine(Color(0x33FFFFFF), Offset(xc, 0f), Offset(xc, h), strokeWidth = 1f)
             }
         }
 

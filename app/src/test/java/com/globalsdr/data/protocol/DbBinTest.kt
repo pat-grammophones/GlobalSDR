@@ -6,28 +6,28 @@ import org.junit.Test
 
 class DbBinTest {
     @Test
-    fun mapsDbRangeToByteInverted() {
-        // Inverted: strong (-35 dB) is dark/0, weak (-70 dB) is bright yellow/220.
-        assertEquals(0, OpenWebRxProtocol.dbToBin(-35f))
-        assertEquals(220, OpenWebRxProtocol.dbToBin(-70f))
-        assertEquals(110, OpenWebRxProtocol.dbToBin(-52.5f))
-        assertEquals(0, OpenWebRxProtocol.dbToBin(0f))
-        assertEquals(220, OpenWebRxProtocol.dbToBin(-200f))
+    fun mapsDbRangeToByte() {
+        // Strongest (-45 dB) is yellow/255, weakest (-70 dB) is navy/0.
+        assertEquals(255, OpenWebRxProtocol.dbToBin(-45f))
+        assertEquals(0, OpenWebRxProtocol.dbToBin(-70f))
+        assertEquals(128, OpenWebRxProtocol.dbToBin(-57.5f))
+        assertEquals(255, OpenWebRxProtocol.dbToBin(0f))
+        assertEquals(0, OpenWebRxProtocol.dbToBin(-200f))
     }
 
     @Test
     fun clampsOutOfRange() {
-        assertEquals(0, OpenWebRxProtocol.dbToBin(10f))
-        assertEquals(220, OpenWebRxProtocol.dbToBin(-200f))
+        assertEquals(255, OpenWebRxProtocol.dbToBin(10f))
+        assertEquals(0, OpenWebRxProtocol.dbToBin(-200f))
     }
 
     @Test
-    fun strongIsDarkWeakIsBright() {
-        val strong = OpenWebRxProtocol.dbToBin(-36f)
+    fun strongIsBrightWeakIsNavy() {
+        val strong = OpenWebRxProtocol.dbToBin(-40f)
         val weak = OpenWebRxProtocol.dbToBin(-68f)
-        assertTrue("strong not dark: $strong", strong < 100)
-        assertTrue("weak not bright: $weak", weak > 200)
-        assertTrue("no contrast: $strong..$weak", weak - strong > 100)
+        assertTrue("strong not bright: $strong", strong > 200)
+        assertTrue("weak not navy: $weak", weak < 100)
+        assertTrue("no contrast: $strong..$weak", strong - weak > 100)
     }
 
     @Test

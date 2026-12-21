@@ -201,7 +201,7 @@ fun WaterfallCanvas(
                 .align(Alignment.TopEnd)
                 .fillMaxHeight()
                 .width(112.dp)
-                .background(Color(0x99000000).copy(alpha = 0.55f)),
+                .background(Color(0x33000000).copy(alpha = 0.22f)),
         ) {
             Row(Modifier.fillMaxSize()) {
                 Canvas(Modifier.weight(1f).fillMaxSize()) {
@@ -214,7 +214,7 @@ fun WaterfallCanvas(
                         for (i in 0 until n) {
                             val db = rowDb(rows[i], binsAreDb)
                             val t = if (binsAreDb) {
-                                ((db + 70f) / 35f).coerceIn(0f, 1f)
+                                ((db + 70f) / 25f).coerceIn(0f, 1f)
                             } else {
                                 ((db + 120f) / 120f).coerceIn(0f, 1f)
                             }
@@ -264,7 +264,7 @@ private fun rowDb(row: ByteArray, binsAreDb: Boolean): Float {
     for (b in row) sum += (b.toInt() and 0xff)
     val avg = sum.toFloat() / row.size.coerceAtLeast(1)
     return if (binsAreDb) {
-        -35f - (avg / 220f) * 35f
+        -45f + (avg / 255f) * 25f
     } else {
         val ratio = (avg + 1f) / 255f
         (20f * log10(ratio)).coerceIn(-120f, 0f)
@@ -289,15 +289,26 @@ private fun buildWaterfallBitmap(rows: List<ByteArray>): Bitmap? {
 }
 
 private fun waterfallColor(v: Int): Int {
-    val t = v / 255f
-    val (r, g, b) = when {
-        t < 0.25f -> Triple(0f, 0f, t / 0.25f)
-        t < 0.5f -> Triple(0f, (t - 0.25f) / 0.25f, 1f)
-        t < 0.75f -> Triple((t - 0.5f) / 0.25f, 1f, 1f)
-        t < 0.9f -> Triple(1f, 1f, (0.9f - t) / 0.15f)
-        else -> Triple(1f, (0.9f - t) / 0.1f, 0f)
-    }
-    return android.graphics.Color.argb(255, (r * 255).roundToInt(), (g * 255).roundToInt(), (b * 255).roundToInt())
+    val x = v.coerceIn(0, 255) / 255f
+    // Strongest -> weakest: yellow, cyan, medium blue, deep navy.
+    val stops = arrayOf(
+        floatArrayOf(0x0B / 255f, 0x1A / 255f, 0x3A / 255f), // deep navy (weakest)
+        floatArrayOf(0x2F / 255f, 0x5F / 255f, 0xC8 / 255f), // medium blue
+        floatArrayOf(0x4F / 255f, 0xD8 / 255f, 0xFF / 255f), // cyan
+        floatArrayOf(0xFF / 255f, 0xD3 / 255f, 0x2A / 255f), // yellow (strongest)
+    )
+    val pos = x * 3f
+    val i = pos.coerceIn(0f, 2f).toInt()
+    val f = pos - i
+    val r = stops[i][0] + (stops[i + 1][0] - stops[i][0]) * f
+    val g = stops[i][1] + (stops[i + 1][1] - stops[i][1]) * f
+    val b = stops[i][2] + (stops[i + 1][2] - stops[i][2]) * f
+    return android.graphics.Color.argb(
+        255,
+        (r * 255).roundToInt(),
+        (g * 255).roundToInt(),
+        (b * 255).roundToInt(),
+    )
 }
 
 @Composable
