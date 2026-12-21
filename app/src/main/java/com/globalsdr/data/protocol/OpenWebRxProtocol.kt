@@ -151,22 +151,32 @@ object OpenWebRxProtocol {
                         }
                     }
                     else -> {
-                        for (nibble in intArrayOf(v and 0x0f, v shr 4)) {
-                            val step = imaStepTable[stepIndex]
-                            var diff = step / 8
-                            if (nibble and 1 != 0) diff += step / 4
-                            if (nibble and 2 != 0) diff += step / 2
-                            if (nibble and 4 != 0) diff += step
-                            if (nibble and 8 != 0) diff = -diff
-                            predictor = (predictor + diff).coerceIn(-32768, 32767)
-                            stepIndex = (stepIndex + imaIndexTable[nibble]).coerceIn(0, 88)
-                            if (oi < out.size) out[oi++] = predictor.toShort()
-                        }
+                        // Low nibble is the earlier sample. No per-byte allocation here.
+                        val first = decodeNibble(v and 0x0f)
+                        val second = decodeNibble(v shr 4)
+                        if (oi < out.size) out[oi++] = first
+                        if (oi < out.size) out[oi++] = second
                         if (--syncCounter == 0) { phase = 0; syncMatch = 0 }
                     }
                 }
             }
             return out.copyOf(oi)
+        }
+
+        /**
+         * One IMA ADPCM step. The difference uses the step for the CURRENT
+         * stepIndex; the index is updated afterwards (standard IMA / OpenWebRX).
+         */
+        private fun decodeNibble(nibble: Int): Short {
+            val step = imaStepTable[stepIndex]
+            var diff = step shr 3
+            if (nibble and 1 != 0) diff += step shr 2
+            if (nibble and 2 != 0) diff += step shr 1
+            if (nibble and 4 != 0) diff += step
+            if (nibble and 8 != 0) diff = -diff
+            predictor = (predictor + diff).coerceIn(-32768, 32767)
+            stepIndex = (stepIndex + imaIndexTable[nibble]).coerceIn(0, 88)
+            return predictor.toShort()
         }
 
         private companion object {
