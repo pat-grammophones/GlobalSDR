@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.globalsdr.domain.model.DemodMode
-import kotlin.math.max
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -138,15 +137,17 @@ fun WaterfallCanvas(
             verticalArrangement = Arrangement.SpaceEvenly,
             horizontalAlignment = Alignment.End,
         ) {
-            val step = max(1, times.size / 11)
-            times.forEachIndexed { i, t ->
-                if (i % step == 0) {
-                    val elapsed = (times.firstOrNull()?.let { it - t } ?: 0L) / 1000
-                    val mins = elapsed / 60_000
-                    val secs = (elapsed % 60_000) / 1000
-                    val ms = elapsed % 1000
+            val count = 11
+            val last = times.lastIndex
+            if (last >= 0) {
+                for (k in 0 until count) {
+                    val idx = (last * k / (count - 1)).coerceIn(0, last)
+                    val elapsedMs = times[0] - times[idx]
+                    val mins = elapsedMs / 60_000
+                    val secs = (elapsedMs % 60_000) / 1000
+                    val ms = elapsedMs % 1000
                     val label = when {
-                        i == 0 -> "now"
+                        k == 0 -> "now"
                         mins > 0 -> "${mins}m${secs}s${ms}ms"
                         else -> "${secs}s${ms}ms"
                     }
