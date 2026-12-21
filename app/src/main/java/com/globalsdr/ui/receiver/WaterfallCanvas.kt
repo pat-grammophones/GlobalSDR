@@ -143,7 +143,8 @@ fun WaterfallCanvas(
                 if (i % step == 0) {
                     val elapsed = (times.firstOrNull()?.let { it - t } ?: 0L) / 1000
                     val label = when {
-                        elapsed <= 0 -> "now"
+                        i == 0 -> "now"
+                        elapsed <= 0 -> "<1s"
                         elapsed < 60 -> "${elapsed}s"
                         else -> "${elapsed / 60}:${(elapsed % 60).toString().padStart(2, '0')}"
                     }
