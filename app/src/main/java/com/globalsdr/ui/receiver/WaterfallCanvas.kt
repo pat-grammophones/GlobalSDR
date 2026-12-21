@@ -98,7 +98,6 @@ fun WaterfallCanvas(
                     }
                     drawTuningOverlay(centerHz, spanHz, frequencyHz, filterBandwidthHz)
                     drawLine(Color(0x66FFFFFF), Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1f)
-                    drawLine(Color(0x66FFFFFF), Offset(w - 1f, 0f), Offset(w - 1f, h), strokeWidth = 1f)
                 }
 
             }
@@ -134,8 +133,7 @@ fun WaterfallCanvas(
                             }
                         }
                     }
-                    drawLine(Color(0x66FFFFFF), Offset(10f, 0f), Offset(10f, h), strokeWidth = 1f)
-                    drawLine(Color(0x66FFFFFF), Offset(w - 10f, 0f), Offset(w - 10f, h), strokeWidth = 1f)
+                    // No vertical axes: they were the artificial right-edge lines.
                 }
                 Column(
                     modifier = Modifier

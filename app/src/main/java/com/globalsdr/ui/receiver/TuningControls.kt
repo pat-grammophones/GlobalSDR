@@ -107,7 +107,11 @@ private fun FrequencyTuneDialog(
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
 ) {
-    val place = 10.pow(10 - digit.coerceIn(0, 10))
+    val place = run {
+        var p = 1L
+        repeat(10 - digit.coerceIn(0, 10)) { p *= 10 }
+        p
+    }
     val base = (frequency / place) * place
     val current = frequency % place
     AlertDialog(
