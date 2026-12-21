@@ -28,6 +28,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal object SpectrumMapping {
+    private const val FALLBACK_WIDTH_PX = 300f
+
+    fun hzPerPx(spanHz: Long, widthPx: Int): Float =
+        if (widthPx > 0) spanHz / widthPx.toFloat() else spanHz / FALLBACK_WIDTH_PX
+
+    /** Frequency at horizontal pixel [x] for a waterfall centred on [centerHz]. */
+    fun freqAt(centerHz: Long, spanHz: Long, widthPx: Int, x: Float): Long {
+        val hzPer = hzPerPx(spanHz, widthPx).toDouble()
+        return (centerHz - (x - widthPx / 2f) * hzPer).toLong()
+    }
+}
+
 internal object ZoomAnchor {
     /**
      * Center frequency that keeps [anchorHz] at the same relative position inside

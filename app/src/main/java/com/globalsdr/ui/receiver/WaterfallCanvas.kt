@@ -41,8 +41,8 @@ fun WaterfallCanvas(
     val bitmap = remember(rows, latest) { buildWaterfallBitmap(rows) }
     var widthPx by remember { mutableIntStateOf(0) }
     // Map pixels to Hz using the real canvas width, not a hardcoded 300px.
-    fun hzPerPx(): Float = if (widthPx > 0) spanHz / widthPx.toFloat() else spanHz / 300f
-    fun freqAt(x: Float): Long = (centerHz - (x - widthPx / 2f) * hzPerPx()).toLong()
+    fun hzPerPx(): Float = SpectrumMapping.hzPerPx(spanHz, widthPx)
+    fun freqAt(x: Float): Long = SpectrumMapping.freqAt(centerHz, spanHz, widthPx, x)
 
     Canvas(
         modifier = modifier
