@@ -170,39 +170,47 @@ class ReceiverViewModel(
 
     private fun collect(conn: SdrConnection) {
         collectionJob?.cancel()
+        // connectionState is an infinite flow: every collector needs its own child
+        // coroutine, otherwise one never-ending collect blocks all the others.
         collectionJob = viewModelScope.launch {
-            conn.connectionState.collect { st ->
-            state = st
-            val hash = targetHash
-            if (st == ConnectionState.STREAMING && !restoreDone && hash != null) {
-                restoreDone = true
-                viewModelScope.launch {
-                    val saved = receiver?.defaultFrequencyHz?.let { freq -> receiver?.defaultMode?.let { freq to it } }
-                        ?: repository.loadTuning(hash)
-                    if (saved != null) {
-                    frequency = saved.first
-                    mode = saved.second
-                    connection?.tune(saved.first, saved.second)
-                }
-                }
-            }
-        }
-            conn.currentFrequency.collect { frequency = it }
-            conn.demodMode.collect { newMode ->
-                mode = newMode
-                if (!squelchUserSet) {
-                    val default = if (newMode == DemodMode.WFM) -150 else -20
-                    applySquelch(default)
-                    connection?.setSquelch(default)
+            launch {
+                conn.connectionState.collect { st ->
+                    state = st
+                    val hash = targetHash
+                    if (st == ConnectionState.STREAMING && !restoreDone && hash != null) {
+                        restoreDone = true
+                        viewModelScope.launch {
+                            val saved = receiver?.defaultFrequencyHz?.let { freq -> receiver?.defaultMode?.let { freq to it } }
+                                ?: repository.loadTuning(hash)
+                            if (saved != null) {
+                                frequency = saved.first
+                                mode = saved.second
+                                connection?.tune(saved.first, saved.second)
+                            }
+                        }
+                    }
                 }
             }
-            conn.waterfallFrames.collect { frame ->
-                waterfallRows.add(0, frame.bins.copyOf())
-                while (waterfallRows.size > 200) waterfallRows.removeAt(waterfallRows.lastIndex)
-                spanHz = frame.frequencySpanHz
-                centerHz = frame.frequencyStartHz + frame.frequencySpanHz / 2
+            launch { conn.currentFrequency.collect { frequency = it } }
+            launch {
+                conn.demodMode.collect { newMode ->
+                    mode = newMode
+                    if (!squelchUserSet) {
+                        val default = if (newMode == DemodMode.WFM) -150 else -20
+                        applySquelch(default)
+                        connection?.setSquelch(default)
+                    }
+                }
             }
-            conn.audioStream.collect { }
+            launch {
+                conn.waterfallFrames.collect { frame ->
+                    waterfallRows.add(0, frame.bins.copyOf())
+                    while (waterfallRows.size > 200) waterfallRows.removeAt(waterfallRows.lastIndex)
+                    spanHz = frame.frequencySpanHz
+                    centerHz = frame.frequencyStartHz + frame.frequencySpanHz / 2
+                }
+            }
+            launch { conn.audioStream.collect { } }
         }
     }
 
