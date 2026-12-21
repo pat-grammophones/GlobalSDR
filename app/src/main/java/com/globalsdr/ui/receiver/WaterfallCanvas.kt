@@ -52,7 +52,6 @@ fun WaterfallCanvas(
     onZoom: (Float, Long) -> Unit,
     onCenterStrongest: () -> Unit,
     frequencyHz: Long,
-    filterBandwidthHz: Int,
     modifier: Modifier = Modifier,
 ) {
     val bitmap = remember(rows, latest) { buildWaterfallBitmap(rows) }
@@ -94,7 +93,6 @@ fun WaterfallCanvas(
                     bitmap?.let {
                         drawImage(image = it.asImageBitmap(), dstSize = IntSize(w.roundToInt(), h.roundToInt()))
                     }
-                    drawTuningOverlay(centerHz, spanHz, frequencyHz, filterBandwidthHz)
                     val bins = latest ?: return@Canvas
                     val n = bins.size
                     if (n > 1) {

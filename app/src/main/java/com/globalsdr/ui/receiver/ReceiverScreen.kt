@@ -96,46 +96,29 @@ fun ReceiverScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
-                val bandwidth = filterBandwidthHz(viewModel.mode)
-                Column(Modifier.fillMaxSize()) {
-                    SpectrumCanvas(
-                        bins = viewModel.waterfallRows.firstOrNull(),
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    WaterfallCanvas(
+                        rows = viewModel.waterfallRows.toList(),
+                        latest = viewModel.waterfallRows.firstOrNull(),
                         centerHz = viewModel.centerHz,
                         spanHz = viewModel.spanHz,
+                        onTune = { viewModel.tune(it, viewModel.mode) },
+                        onPan = { viewModel.panTo(it) },
+                        onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
+                        onCenterStrongest = {
+                            viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
+                        },
                         frequencyHz = viewModel.frequency,
-                        filterBandwidthHz = bandwidth,
-                        modifier = Modifier.fillMaxWidth().height(160.dp),
-                    )
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                        WaterfallCanvas(
-                            rows = viewModel.waterfallRows.toList(),
-                            latest = viewModel.waterfallRows.firstOrNull(),
-                            centerHz = viewModel.centerHz,
-                            spanHz = viewModel.spanHz,
-                            onTune = { viewModel.tune(it, viewModel.mode) },
-                            onPan = { viewModel.panTo(it) },
-                            onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
-                            onCenterStrongest = {
-                                viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
-                            },
-                            frequencyHz = viewModel.frequency,
-                            filterBandwidthHz = bandwidth,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    FrequencyRuler(
-                        centerHz = viewModel.centerHz,
-                        spanHz = viewModel.spanHz,
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp).height(32.dp),
-                    )
-                    WaterfallLegend(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .padding(top = 2.dp)
-                            .height(4.dp),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
+                WaterfallLegend(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 4.dp)
+                        .height(4.dp),
+                )
             }
             TuningControls(
                 frequency = viewModel.frequency,
