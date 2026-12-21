@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
@@ -103,8 +105,9 @@ fun ReceiverScreen(
                             centerHz = viewModel.centerHz,
                             spanHz = viewModel.spanHz,
                             frequencyHz = viewModel.frequency,
-                            modifier = Modifier.fillMaxWidth().height(160.dp),
+                            modifier = Modifier.fillMaxWidth().height(96.dp),
                         )
+                        Box(Modifier.fillMaxWidth().height(4.dp).background(Color.Black))
                         Column(Modifier.fillMaxWidth().weight(1f)) {
                             Box(Modifier.fillMaxWidth().weight(1f)) {
                                 WaterfallCanvas(

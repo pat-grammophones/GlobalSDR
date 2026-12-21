@@ -28,10 +28,22 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
-private fun binDb(v: Byte): Float {
-    val ratio = ((v.toInt() and 0xff) + 1) / 255f
-    return (20f * log10(ratio)).coerceIn(-120f, 0f)
+internal const val MAX_REL_DB = 50f
+
+/** 0-based relative dB: 0 at the bottom (v=0), increasing upwards. */
+internal fun relativeDb(v: Int): Float {
+    val ratio = ((v and 0xff) + 1) / 1f
+    return (20f * log10(ratio)).coerceIn(0f, MAX_REL_DB)
 }
+
+internal fun spectrumY(relDb: Float, h: Float): Float {
+    return h * (1f - (relDb / MAX_REL_DB).coerceIn(0f, 1f))
+}
+
+internal fun spectrumX(i: Int, n: Int, w: Float): Float =
+    w * (i + 0.5f) / n
+
+internal val SPECTRUM_TICKS = listOf(0f, 10f, 20f, 30f, 40f, 50f)
 
 @Composable
 fun SpectrumCanvas(
@@ -45,7 +57,6 @@ fun SpectrumCanvas(
     var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val leftHz = centerHz - spanHz / 2
-    val yFrac = { db: Float -> (-db / 120f).coerceIn(0f, 1f) }
 
     Box(modifier = modifier) {
         Canvas(Modifier.fillMaxSize().onSizeChanged {
@@ -56,23 +67,24 @@ fun SpectrumCanvas(
             val h = size.height
             drawRect(Color(0xFF0B0E13))
 
-            for (db in -120..0 step 20) {
-                val y = h * yFrac(db.toFloat())
+            for (db in SPECTRUM_TICKS) {
+                val y = spectrumY(db, h)
                 drawLine(Color(0x22FFFFFF), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
             }
 
-            for (db in -120..0 step 20) {
-                val y = h * yFrac(db.toFloat())
+            for (db in SPECTRUM_TICKS) {
+                val y = spectrumY(db, h)
                 drawLine(Color(0xAAFFFFFF), Offset(w - 12f, y), Offset(w, y), strokeWidth = 1f)
             }
 
             bins?.let { data ->
                 if (data.size > 1) {
-                    var prevX = 0f
-                    var prevY = h * yFrac(binDb(data[0]))
-                    for (i in 1 until data.size) {
-                        val x = w * i / (data.size - 1).toFloat()
-                        val y = h * yFrac(binDb(data[i]))
+                    val n = data.size
+                    var prevX = spectrumX(0, n, w)
+                    var prevY = spectrumY(relativeDb(data[0].toInt()), h)
+                    for (i in 1 until n) {
+                        val x = spectrumX(i, n, w)
+                        val y = spectrumY(relativeDb(data[i].toInt()), h)
                         drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
                         prevX = x
                         prevY = y
@@ -96,8 +108,8 @@ fun SpectrumCanvas(
 
         val labelW = with(density) { 40.dp.toPx() }
         val labelPad = with(density) { 4.dp.toPx() }
-        for (db in -120..0 step 20) {
-            val y = heightPx * yFrac(db.toFloat())
+        for (db in SPECTRUM_TICKS) {
+            val y = heightPx * spectrumY(db, heightPx.toFloat())
             Box(
                 modifier = Modifier
                     .offset { IntOffset((widthPx - labelW - labelPad).roundToInt(), (y - 7f).roundToInt()) }
@@ -106,12 +118,22 @@ fun SpectrumCanvas(
                     .padding(horizontal = 2.dp),
             ) {
                 Text(
-                    text = "$db",
+                    text = if (db == 0f) "0" else "${db.toInt()}",
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 7.sp,
                     textAlign = TextAlign.End,
                 )
             }
+
+            Text(
+                text = "dB rel. (0-based)",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 7.sp,
+                modifier = Modifier
+                    .offset { IntOffset(4, 2) }
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 2.dp, vertical = 0.dp),
+            )
         }
     }
 }

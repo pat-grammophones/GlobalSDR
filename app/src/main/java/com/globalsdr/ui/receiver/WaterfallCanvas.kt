@@ -234,10 +234,7 @@ private fun DrawScope.drawTuningOverlay(
     if (x2 > x1) {
         drawRect(Color(0x33FFD34A), topLeft = Offset(x1, 0f), size = Size(x2 - x1, h))
     }
-    drawLine(Color(0xFFFFD34A), Offset(x1, 0f), Offset(x1, h), strokeWidth = 2f)
-    drawLine(Color(0xFFFFD34A), Offset(x2, 0f), Offset(x2, h), strokeWidth = 2f)
     val xT = ((frequencyHz - left) * w / spanHz).toFloat().coerceIn(0f, w)
-    drawLine(Color(0xFFFFD34A), Offset(xT, 0f), Offset(xT, h), strokeWidth = 2f)
     val triangle = Path().apply {
         moveTo(xT - 7f, 0f)
         lineTo(xT + 7f, 0f)
