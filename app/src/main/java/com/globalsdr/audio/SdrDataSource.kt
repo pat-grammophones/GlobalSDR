@@ -6,6 +6,7 @@ package com.globalsdr.audio
 import android.net.Uri
 import android.util.Log
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DataSource
 import java.io.IOException
@@ -15,6 +16,7 @@ import java.io.IOException
  * from the active receiver's resampled PCM. The data length is unbounded so a
  * long-running receiver session does not need a pre-known byte count.
  */
+@UnstableApi
 class SdrDataSource(private val buffer: AudioBuffer) : DataSource {
     private var headerWritten = false
     private var reads = 0
