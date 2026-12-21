@@ -136,6 +136,7 @@ fun WaterfallCanvas(
                 .width(58.dp)
                 .background(Color(0x99000000).copy(alpha = 0.55f)),
             verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.End,
         ) {
             val step = max(1, times.size / 11)
             times.forEachIndexed { i, t ->
