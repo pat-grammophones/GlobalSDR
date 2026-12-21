@@ -1,0 +1,63 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.globalsdr.data.receiver.ReceiverRepository
+import com.globalsdr.data.receiver.ShareLinkParser
+import com.globalsdr.domain.model.ReceiverUrl
+import com.globalsdr.ui.GlobalSdrNavHost
+import com.globalsdr.ui.theme.GlobalSdrTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val linkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        handleIntent(intent)
+        enableEdgeToEdge()
+        setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, base.fontScale * 0.85f)) {
+                GlobalSdrTheme {
+                    GlobalSdrNavHost()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent) {
+        val raw = intent.data?.toString() ?: return
+        val target = ShareLinkParser.parse(raw) ?: return
+        val repo = ServiceLocator.receiverRepository
+        linkScope.launch {
+            val receiver = repo.addUserReceiver(
+                name = target.host,
+                host = target.host,
+                port = target.port,
+                protocol = target.protocol,
+                frequencyHz = target.frequencyHz,
+                mode = target.mode,
+            )
+            repo.setLastReceiver(ReceiverUrl.hash("http://${target.host}:${target.port}/"))
+        }
+    }
+}

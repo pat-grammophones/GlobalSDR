@@ -1,0 +1,118 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.data.protocol
+
+import com.globalsdr.domain.model.DemodMode
+import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.WaterfallFrame
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
+
+open class KiwiConnection(
+    receiver: SdrReceiver,
+    client: OkHttpClient,
+) : BaseSdrConnection(receiver, client) {
+
+    @Volatile private var setupSent = false
+    private var audioRate = 12_000
+
+    override fun audioUrl(ts: Long): String = wsUrl(receiver, "/ws/kiwi/$ts/SND")
+
+    override fun waterfallUrl(ts: Long): String = wsUrl(receiver, "/ws/kiwi/$ts/W/F")
+
+    override fun sendInitialHandshake() {
+        // Kiwi requires text SET commands, not JSON. The JSON form is retained
+        // in KiwiProtocol.tuneJson for protocol diagnostics/tests.
+        audioSocketOrNull()?.send(KiwiProtocol.authCommand())
+        waterfallSocketOrNull()?.send(KiwiProtocol.authCommand())
+    }
+
+    override fun sendTune(freq: Long, mode: DemodMode, bandwidthHz: Int) {
+        audioSocketOrNull()?.send(KiwiProtocol.tuneCommand(freq, mode, bandwidthHz))
+    }
+
+    override fun tuneBandwidth(mode: DemodMode): Int = when (mode) {
+        DemodMode.WFM -> 200_000
+        else -> super.tuneBandwidth(mode)
+    }
+
+    override fun onBinaryFrame(frame: ByteArray, isWaterfall: Boolean) {
+        if (isWaterfall) {
+            val wf = KiwiProtocol.parseWaterfallFrame(frame) ?: return
+            emitWaterfall(
+                WaterfallFrame(
+                    timestamp = System.currentTimeMillis(),
+                    frequencyStartHz = (currentFrequency.value - 1_500_000L).coerceAtLeast(0),
+                    frequencySpanHz = 3_000_000L,
+                    bins = wf.bins,
+                    fftSize = wf.fftSize,
+                ),
+            )
+            return
+        }
+
+        val msg = KiwiProtocol.parseMsg(frame)
+        if (msg != null) {
+            handleMessage(msg)
+            return
+        }
+
+        val audio = KiwiProtocol.parseAudioFrame(frame) ?: return
+        if (audio.compressed) {
+            // Kiwi ADPCM is not decoded in v1; skip this frame rather than emit noise.
+            return
+        }
+        val pcm = KiwiProtocol.pcmBigEndianToLittleEndian(audio.pcm)
+        emitAudio(pcm)
+        markReady()
+    }
+
+    override fun onTextFrame(text: String) {
+        // Kiwi sends MSG as binary in current firmware; accept text MSG too.
+        val msg = KiwiProtocol.parseMsg(text.toByteArray(Charsets.UTF_8)) ?: return
+        handleMessage(msg)
+    }
+
+    private fun handleMessage(msg: Map<String, String>) {
+        val badp = msg["badp"]?.toIntOrNull()
+        if (badp != null && badp != 0) {
+            failWith(IllegalStateException("Kiwi authentication refused (badp=$badp)"))
+            return
+        }
+        val tooBusy = msg["too_busy"]?.toIntOrNull()
+        if (tooBusy != null && tooBusy > 0) {
+            failWith(IllegalStateException("Kiwi receiver is full (too_busy=$tooBusy)"))
+            return
+        }
+        if (msg.containsKey("down")) {
+            failWith(IllegalStateException("Kiwi receiver is down"))
+            return
+        }
+
+        msg["sample_rate"]?.toDoubleOrNull()?.let { updateAudioSampleRate(it.toInt()) }
+        msg["audio_rate"]?.toIntOrNull()?.let {
+            audioRate = it
+            updateAudioSampleRate(it)
+        }
+
+        val cfgLoaded = msg["cfg_loaded"] != null || msg["wf_setup"] != null
+        if (cfgLoaded && !setupSent) {
+            setupSent = true
+            val rate = audioRate.takeIf { it > 0 } ?: 12_000
+            audioSocketOrNull()?.let { socket ->
+                KiwiProtocol.audioSetupCommands(rate, currentFrequency.value, demodMode.value, 3_000)
+                    .forEach(socket::send)
+            }
+            waterfallSocketOrNull()?.let { socket ->
+                KiwiProtocol.waterfallCommands(currentFrequency.value).forEach(socket::send)
+            }
+        }
+    }
+
+    private fun wsUrl(receiver: SdrReceiver, path: String): String {
+        val prefix = if (receiver.url.startsWith("https://", true)) "wss://" else "ws://"
+        return "$prefix${receiver.host}:${receiver.port}$path"
+    }
+}

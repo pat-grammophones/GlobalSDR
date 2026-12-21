@@ -1,0 +1,266 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.data.receiver
+
+import android.content.Context
+import com.globalsdr.domain.model.DemodMode
+import com.globalsdr.domain.model.ReceiverUrl
+import com.globalsdr.domain.model.SdrProtocol
+import com.globalsdr.domain.model.SdrReceiver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import kotlin.math.pow
+
+class ReceiverRepository(
+    private val context: Context,
+    private val api: ReceiverApi,
+) {
+    private val prefs = context.getSharedPreferences("global_sdr", Context.MODE_PRIVATE)
+    private val _receivers = MutableStateFlow(load())
+    val receivers: StateFlow<List<SdrReceiver>> = _receivers.asStateFlow()
+    private val _favorites = MutableStateFlow(loadFavorites())
+    val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
+
+    suspend fun refresh(force: Boolean = false): Result<List<SdrReceiver>> = withContext(Dispatchers.IO) {
+        val last = prefs.getLong(LAST_REFRESH, 0L)
+        val existing = _receivers.value
+        if (!force && last > 0 && System.currentTimeMillis() - last < 24 * 60 * 60 * 1000L && existing.isNotEmpty()) {
+            return@withContext Result.success(existing)
+        }
+
+        val results = coroutineScope {
+            listOf(
+                async { runCatching { api.kiwi() }.getOrDefault(emptyList()) },
+                async { runCatching { api.receiverBook() }.getOrDefault(emptyList()) },
+                async { runCatching { api.webSdr() }.getOrDefault(emptyList()) },
+            ).awaitAll()
+        }
+        val remote = results.filter { it.isNotEmpty() }.flatMap { it }
+        val seed = SeedData.load(context)
+        val onlineStatus = existing.associate { it.urlHash to it.online }
+        val merged = ReceiverMerge.merge(remote, seed)
+            .map { it.copy(online = onlineStatus[it.urlHash] ?: false) }
+        val userEntries = existing.filter { it.source == "user" }
+        val mergedWithUsers = merged + userEntries.filter { candidate ->
+            merged.none { it.urlHash == candidate.urlHash }
+        }
+        _receivers.value = mergedWithUsers
+        save(mergedWithUsers)
+        if (remote.isNotEmpty()) {
+            prefs.edit().putLong(LAST_REFRESH, System.currentTimeMillis()).apply()
+        }
+        Result.success(merged)
+    }
+
+    suspend fun initialize() {
+        if (_receivers.value.isEmpty()) {
+            val seed = SeedData.load(context)
+            _receivers.value = seed
+            save(seed)
+        }
+    }
+
+    suspend fun healthCheck(receiver: SdrReceiver): Boolean = withContext(Dispatchers.IO) {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(3, TimeUnit.SECONDS)
+            .callTimeout(3, TimeUnit.SECONDS)
+            .build()
+        val scheme = if (receiver.url.startsWith("https://", true)) "https" else "http"
+        val base = "$scheme://${receiver.host}:${receiver.port}"
+        val url = when (receiver.protocol) {
+            SdrProtocol.KIWI, SdrProtocol.WEB888 -> "$base/status"
+            SdrProtocol.OPENWEBRX, SdrProtocol.FMDX -> "$base/status.json"
+            SdrProtocol.WEBSDR -> "$base/"
+        }
+        runCatching {
+            client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                if (!response.isSuccessful) return@use false
+                when (receiver.protocol) {
+                    SdrProtocol.OPENWEBRX, SdrProtocol.FMDX -> {
+                        val body = response.body?.string().orEmpty()
+                        val root = runCatching { JSONObject(body) }.getOrNull()
+                        root != null && root.has("receiver")
+                    }
+                    else -> true
+                }
+            }
+        }.getOrDefault(false)
+    }
+
+    suspend fun markOnline(receiver: SdrReceiver, online: Boolean) {
+        val updated = _receivers.value.map {
+            if (it.urlHash == receiver.urlHash) it.copy(online = online, lastChecked = System.currentTimeMillis()) else it
+        }
+        _receivers.value = updated
+        save(updated)
+    }
+
+    /**
+     * Adds (or updates) a receiver the user added themselves. User entries are
+     * re-added by refresh() so they can't disappear from the live list/cache.
+     */
+    suspend fun addUserReceiver(
+        name: String,
+        host: String,
+        port: Int,
+        protocol: SdrProtocol,
+        frequencyHz: Long? = null,
+        mode: DemodMode? = null,
+    ): SdrReceiver = withContext(Dispatchers.IO) {
+        val url = "http://$host:$port/"
+        val existing = _receivers.value.firstOrNull { it.urlHash == ReceiverUrl.hash(url) }
+        val receiver = if (existing != null) {
+            existing.copy(name = name.ifEmpty { existing.name }, source = "user", online = false)
+        } else {
+            SdrReceiver(
+                id = "user-$host-$port",
+                name = name.ifEmpty { host },
+                url = url,
+                host = host,
+                port = port,
+                protocol = protocol,
+                source = "user",
+            )
+        }
+        val updated = _receivers.value.map { if (it.urlHash == receiver.urlHash) receiver else it }
+        val list = if (updated.any { it.urlHash == receiver.urlHash }) updated else _receivers.value + receiver
+        _receivers.value = list
+        save(list)
+        if (frequencyHz != null && mode != null) saveTuning(receiver.urlHash, frequencyHz, mode)
+        receiver
+    }
+
+    suspend fun removeUserReceiver(urlHash: String) = withContext(Dispatchers.IO) {
+        val list = _receivers.value.filterNot { it.urlHash == urlHash && it.source == "user" }
+        _receivers.value = list
+        save(list)
+    }
+
+    suspend fun toggleFavorite(urlHash: String) = withContext(Dispatchers.IO) {
+        val current = _favorites.value
+        val updated = if (urlHash in current) current - urlHash else current + urlHash
+        _favorites.value = updated
+        prefs.edit().putStringSet(FAVORITES, updated).apply()
+    }
+
+    private fun loadFavorites(): Set<String> =
+        prefs.getStringSet(FAVORITES, null)?.toSet() ?: emptySet()
+
+    suspend fun saveTuning(urlHash: String, frequencyHz: Long, mode: DemodMode) = withContext(Dispatchers.IO) {
+        prefs.edit()
+            .putString("tune_freq_$urlHash", frequencyHz.toString())
+            .putString("tune_mode_$urlHash", mode.name)
+            .apply()
+    }
+
+    fun loadTuning(urlHash: String): Pair<Long, DemodMode>? {
+        val frequency = prefs.getString("tune_freq_$urlHash", null)?.toLongOrNull() ?: return null
+        val mode = prefs.getString("tune_mode_$urlHash", null)
+            ?.let { runCatching { DemodMode.valueOf(it) }.getOrNull() } ?: return null
+        return frequency to mode
+    }
+
+    fun lastReceiverHash(): String? = prefs.getString(LAST_RECEIVER, null)
+
+    suspend fun setLastReceiver(urlHash: String) = withContext(Dispatchers.IO) {
+        prefs.edit().putString(LAST_RECEIVER, urlHash).apply()
+    }
+
+    suspend fun nearestOnlineAlternatives(
+        receiver: SdrReceiver,
+        limit: Int = 3,
+        maxRadiusKm: Double = 500.0,
+    ): List<SdrReceiver> {
+        val all = _receivers.value
+        if (receiver.lat == null || receiver.lon == null) return all.filter { it.online }.take(limit)
+        return all
+            .filter { it.online && it.urlHash != receiver.urlHash }
+            .map { it to distanceKm(receiver.lat!!, receiver.lon!!, it.lat!!, it.lon!!) }
+            .filter { it.second <= maxRadiusKm }
+            .sortedBy { it.second }
+            .take(limit)
+            .map { it.first }
+    }
+
+    private fun save(list: List<SdrReceiver>) {
+        val array = JSONArray()
+        list.forEach { r ->
+            array.put(JSONObject()
+                .put("id", r.id)
+                .put("name", r.name)
+                .put("url", r.url)
+                .put("host", r.host)
+                .put("port", r.port)
+                .put("protocol", r.protocol.name)
+                .put("lat", r.lat ?: JSONObject.NULL)
+                .put("lon", r.lon ?: JSONObject.NULL)
+                .put("country", r.country ?: JSONObject.NULL)
+                .put("city", r.city ?: JSONObject.NULL)
+                .put("band", r.band?.name ?: JSONObject.NULL)
+                .put("swVersion", r.swVersion ?: JSONObject.NULL)
+                .put("online", r.online)
+                .put("lastChecked", r.lastChecked ?: 0L)
+                .put("source", r.source))
+        }
+        prefs.edit().putString(KEY_RECEIVERS, array.toString()).apply()
+    }
+
+    private fun load(): List<SdrReceiver> {
+        val raw = prefs.getString(KEY_RECEIVERS, null) ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                val protocol = runCatching { SdrProtocol.valueOf(o.optString("protocol")) }.getOrDefault(SdrProtocol.KIWI)
+                val band = runCatching { com.globalsdr.domain.model.Band.valueOf(o.optString("band")) }.getOrDefault(com.globalsdr.domain.model.Band.HF)
+                add(
+                    SdrReceiver(
+                        id = o.optString("id"),
+                        name = o.optString("name"),
+                        url = o.optString("url"),
+                        host = o.optString("host"),
+                        port = o.optInt("port"),
+                        protocol = protocol,
+                        lat = if (o.isNull("lat")) null else o.optDouble("lat"),
+                        lon = if (o.isNull("lon")) null else o.optDouble("lon"),
+                        country = if (o.isNull("country")) null else o.optString("country"),
+                        city = if (o.isNull("city")) null else o.optString("city"),
+                        band = band,
+                        swVersion = if (o.isNull("swVersion")) null else o.optString("swVersion"),
+                        online = o.optBoolean("online"),
+                        lastChecked = if (o.isNull("lastChecked")) null else o.optLong("lastChecked"),
+                        source = o.optString("source"),
+                    ),
+                )
+            }
+        }
+    }
+
+    companion object {
+        private const val KEY_RECEIVERS = "receivers_json"
+        private const val LAST_REFRESH = "last_refresh_ms"
+        private const val LAST_RECEIVER = "last_receiver_hash"
+        private const val FAVORITES = "favorite_hashes"
+        fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+            val r = 6371.0
+            val dLat = Math.toRadians(lat2 - lat1)
+            val dLon = Math.toRadians(lon2 - lon1)
+            val a = Math.sin(dLat / 2).pow(2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2).pow(2)
+            return 2 * r * Math.asin(Math.sqrt(a))
+        }
+    }
+}

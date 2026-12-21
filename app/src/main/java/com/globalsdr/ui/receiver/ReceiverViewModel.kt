@@ -1,0 +1,278 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.ui.receiver
+
+import android.util.Log
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.globalsdr.audio.AudioControl
+import com.globalsdr.audio.PlaybackEngine
+import com.globalsdr.data.frequency.FrequencyEntry
+import com.globalsdr.data.frequency.FrequencyRepository
+import com.globalsdr.data.receiver.ReceiverRepository
+import com.globalsdr.data.protocol.SdrConnection
+import com.globalsdr.data.protocol.SdrConnectionException
+import com.globalsdr.domain.model.ConnectionState
+import com.globalsdr.domain.model.DemodMode
+import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.data.protocol.ConnectToReceiver
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class ReceiverViewModel(
+    private val connect: ConnectToReceiver,
+    private val playback: PlaybackEngine,
+    private val frequencies: FrequencyRepository,
+    private val repository: ReceiverRepository,
+) : ViewModel() {
+
+    var receiver by mutableStateOf<SdrReceiver?>(null)
+        private set
+    var state by mutableStateOf(ConnectionState.DISCONNECTED)
+        private set
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+    var alternatives by mutableStateOf<List<SdrReceiver>>(emptyList())
+        private set
+    var frequency by mutableLongStateOf(89_100_000L)
+        private set
+    var spanHz by mutableLongStateOf(3_000_000L)
+        private set
+    var centerHz by mutableLongStateOf(89_100_000L)
+        private set
+    var mode by mutableStateOf(DemodMode.USB)
+        private set
+    var entries by mutableStateOf<List<FrequencyEntry>>(emptyList())
+    var isReconnecting by mutableStateOf(false)
+        private set
+    var reconnectAttempt by mutableStateOf(0)
+        private set
+
+    var volume by mutableStateOf(AudioControl.volume)
+        private set
+    var squelch by mutableStateOf(-20)
+        private set
+    private var squelchUserSet = false
+    var noiseReduction by mutableStateOf(AudioControl.noiseReduction)
+        private set
+    var noiseBlanker by mutableStateOf(AudioControl.noiseBlanker)
+        private set
+    var attenuation by mutableStateOf(AudioControl.attenuation)
+        private set
+    var agc by mutableStateOf(AudioControl.agc)
+        private set
+
+    val waterfallRows: SnapshotStateList<ByteArray> = mutableStateListOf()
+
+    private var connection: SdrConnection? = null
+    private var collectionJob: Job? = null
+    private var targetHash: String? = null
+    private var restoreDone = false
+
+    init {
+        viewModelScope.launch {
+            frequencies.entries.collect { entries = it }
+        }
+    }
+
+    fun open(receiver: SdrReceiver) {
+        this.receiver = receiver
+        targetHash = receiver.urlHash
+        restoreDone = false
+        errorMessage = null
+        viewModelScope.launch { repository.setLastReceiver(receiver.urlHash) }
+        connectTo()
+    }
+
+    fun connectTo() {
+        val target = receiver ?: return
+        viewModelScope.launch { connectWithRetry(target) }
+    }
+
+    /**
+     * Connects with automatic recovery. Protocol fallback (Kiwi<->OpenWebRX)
+     * is handled inside ConnectToReceiver; here we add exponential backoff
+     * (2s, 4s, 8s, 16s for up to 3 retries) and surface a "Reconnecting…"
+     * banner before giving up and showing the recovery card.
+     */
+    private suspend fun connectWithRetry(target: SdrReceiver) {
+        val backoffMs = longArrayOf(2_000L, 4_000L, 8_000L, 16_000L)
+        var lastError: SdrConnectionException? = null
+        var attempt = 0
+
+        while (attempt <= 3) {
+            if (attempt > 0) {
+                isReconnecting = true
+                reconnectAttempt = attempt
+                state = ConnectionState.CONNECTING
+                delay(backoffMs[attempt - 1])
+            }
+            try {
+                val conn = connect.connect(target)
+                connection = conn
+                if (target.protocol != com.globalsdr.domain.model.SdrProtocol.WEBSDR) {
+                    playback.attach(conn)
+                }
+                collect(conn)
+                isReconnecting = false
+                reconnectAttempt = 0
+                state = ConnectionState.STREAMING
+                return
+            } catch (e: SdrConnectionException) {
+                lastError = e
+                val retryable = e.failure?.type in setOf(
+                    com.globalsdr.domain.model.FailureType.TIMEOUT,
+                    com.globalsdr.domain.model.FailureType.PROTOCOL_MISMATCH,
+                )
+                if (!retryable) {
+                    presentFailure(e)
+                    return
+                }
+            } catch (e: Exception) {
+                presentFailure(SdrConnectionException(e.message ?: "Unable to connect"))
+                return
+            }
+            attempt++
+        }
+
+        isReconnecting = false
+        lastError?.let { presentFailure(it) } ?: run {
+            errorMessage = "Unable to connect after 4 attempts"
+            state = ConnectionState.ERROR
+        }
+    }
+
+    private fun presentFailure(e: SdrConnectionException) {
+        errorMessage = e.failure?.userMessage ?: "Unable to connect"
+        alternatives = e.failure?.alternatives ?: emptyList()
+        state = ConnectionState.ERROR
+    }
+
+    private fun collect(conn: SdrConnection) {
+        collectionJob?.cancel()
+        collectionJob = viewModelScope.launch {
+            conn.connectionState.collect { st ->
+            state = st
+            val hash = targetHash
+            if (st == ConnectionState.STREAMING && !restoreDone && hash != null) {
+                restoreDone = true
+                viewModelScope.launch {
+                    val saved = receiver?.defaultFrequencyHz?.let { freq -> receiver?.defaultMode?.let { freq to it } }
+                        ?: repository.loadTuning(hash)
+                    if (saved != null) connection?.tune(saved.first, saved.second)
+                }
+            }
+        }
+            conn.currentFrequency.collect { frequency = it }
+            conn.demodMode.collect { newMode ->
+                mode = newMode
+                if (!squelchUserSet) {
+                    val default = if (newMode == DemodMode.WFM) -150 else -20
+                    squelch = default
+                    connection?.setSquelch(default)
+                }
+            }
+            conn.waterfallFrames.collect { frame ->
+                waterfallRows.add(0, frame.bins.copyOf())
+                while (waterfallRows.size > 200) waterfallRows.removeAt(waterfallRows.lastIndex)
+                spanHz = frame.frequencySpanHz
+                centerHz = frame.frequencyStartHz + frame.frequencySpanHz / 2
+            }
+            conn.audioStream.collect { }
+        }
+    }
+
+    fun tune(newFrequency: Long, newMode: DemodMode) {
+        frequency = newFrequency
+        mode = newMode
+        val hash = receiver?.urlHash
+        viewModelScope.launch {
+            if (hash != null) repository.saveTuning(hash, newFrequency, newMode)
+            connection?.tune(newFrequency, newMode)
+        }
+    }
+
+    fun changeVolume(value: Float) {
+        volume = value.coerceIn(0f, 1f)
+        AudioControl.volume = volume
+        Log.d("Audio", "volume=$volume")
+    }
+
+    fun changeSquelch(level: Int) {
+        squelch = level
+        squelchUserSet = true
+        connection?.setSquelch(level)
+    }
+
+    fun changeNoiseReduction(value: Int) {
+        noiseReduction = value.coerceIn(0, 100)
+        AudioControl.noiseReduction = noiseReduction
+    }
+
+    fun changeNoiseBlanker(enabled: Boolean) {
+        noiseBlanker = enabled
+        AudioControl.noiseBlanker = enabled
+    }
+
+    fun changeAttenuation(value: Int) {
+        attenuation = value.coerceIn(0, 100)
+        AudioControl.attenuation = attenuation
+    }
+
+    fun changeAgc(enabled: Boolean) {
+        agc = enabled
+        AudioControl.agc = enabled
+    }
+
+    fun stop() {
+        val conn = connection
+        connection = null
+        collectionJob?.cancel()
+        collectionJob = null
+        state = ConnectionState.DISCONNECTED
+        viewModelScope.launch {
+            conn?.let { runCatching { it.disconnect() } }
+            playback.stop()
+        }
+    }
+
+    fun retry() {
+        errorMessage = null
+        connectTo()
+    }
+
+    fun panTo(newCenter: Long) {
+        centerHz = newCenter
+    }
+
+    fun zoom(factor: Float) {
+        val next = (spanHz.toDouble() / factor.coerceAtLeast(0.1f)).toLong().coerceIn(50_000L, 20_000_000L)
+        spanHz = next
+    }
+
+    fun strongestFrequency(): Long? {
+        val row = waterfallRows.firstOrNull() ?: return null
+        var best = 0
+        for (i in row.indices) if (row[i].toInt() > row[best].toInt()) best = i
+        val fraction = if (row.size <= 1) 0.5f else best.toFloat() / (row.size - 1)
+        return centerHz + ((fraction - 0.5f) * spanHz).toLong()
+    }
+
+    fun addFrequency(freq: Long, mode: DemodMode, label: String) {
+        viewModelScope.launch { frequencies.addCustom(freq, mode, label) }
+    }
+
+    override fun onCleared() {
+        stop()
+        super.onCleared()
+    }
+}

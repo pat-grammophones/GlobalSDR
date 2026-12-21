@@ -1,0 +1,287 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.data.protocol
+
+import android.util.Log
+import com.globalsdr.BuildConfig
+import com.globalsdr.domain.model.DemodMode
+import kotlin.math.abs
+import org.json.JSONObject
+
+object OpenWebRxProtocol {
+    /** Audio rate the app asks OpenWebRX for; decoded audio is always this rate. */
+    const val OWRX_AUDIO_RATE = 48_000
+
+    private val imaIndexTable = intArrayOf(
+        -1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8,
+    )
+    private val imaStepTable = intArrayOf(
+        7, 8, 9, 10, 11, 12, 13, 14, 16, 17,
+        19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+        50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
+        130, 143, 157, 173, 190, 209, 230, 253, 279, 307,
+        337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+        876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
+        2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358,
+        5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899,
+        15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
+    )
+
+    /** Task/v1 control message shape. */
+    fun connectionJson(freq: Long, mode: DemodMode, bandwidth: Int): String = JSONObject()
+        .put("type", "connection")
+        .put(
+            "params",
+            JSONObject()
+                .put("frequency", freq)
+                .put("modulation", mode.name.lowercase())
+                .put("bandwidth", bandwidth),
+        )
+        .toString()
+
+    fun dspcontrolJson(
+        offsetFreq: Int,
+        mode: DemodMode,
+        lowCut: Int,
+        highCut: Int,
+        action: String? = null,
+        squelchLevel: Int = 0,
+    ): String {
+        val params = JSONObject()
+            .put("offset_freq", offsetFreq)
+            .put("mod", mode.name.lowercase())
+            .put("low_cut", lowCut)
+            .put("high_cut", highCut)
+            .put("squelch_level", squelchLevel)
+        val builder = JSONObject().put("type", "dspcontrol").put("params", params)
+        if (action != null) builder.put("action", action)
+        return builder.toString()
+    }
+
+    fun handshakeText(): String = "SERVER DE CLIENT client=GlobalSDR type=receiver"
+
+    fun connectionPropertiesJson(): String = JSONObject()
+        .put("type", "connectionproperties")
+        .put(
+            "params",
+            JSONObject()
+                .put("output_rate", OWRX_AUDIO_RATE)
+                .put("hd_output_rate", OWRX_AUDIO_RATE),
+        )
+        .toString()
+
+    fun parseAudioJson(json: String): ByteArray? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        if (root.optString("type") != "audio") return null
+        val encoded = root.optString("audio", "").ifEmpty { root.optString("data", "") }
+        if (encoded.isEmpty()) return null
+        return runCatching { android.util.Base64.decode(encoded, android.util.Base64.DEFAULT) }.getOrNull()
+    }
+
+    fun parseSpectrumJson(json: String): Pair<ByteArray, Int>? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        if (root.optString("type") != "spectrum") return null
+        val encoded = root.optString("data", "").ifEmpty { root.optString("spectrum", "") }
+        if (encoded.isEmpty()) return null
+        val bins = runCatching { android.util.Base64.decode(encoded, android.util.Base64.DEFAULT) }.getOrNull() ?: return null
+        val fft = if (root.has("fft_size")) root.optInt("fft_size") else bins.size
+        return bins to fft
+    }
+
+    fun cuts(mode: DemodMode, bandwidthHz: Int): Pair<Int, Int> = when (mode) {
+        DemodMode.AM -> -4000 to 4000
+        DemodMode.FM, DemodMode.NFM -> -4000 to 4000
+        DemodMode.CW -> 700 to 900
+        DemodMode.LSB -> -2750 to -150
+        DemodMode.USB -> 150 to 2750
+        DemodMode.WFM -> -100000 to 100000
+    }
+
+    /**
+     * Stateful IMA ADPCM decoder matching the OpenWebRX web client: every
+     * 1001 bytes a "SYNC" header carries a 4-bit step index (int16 LE) and a
+     * predictor (int16 LE), then 1001 bytes of nibbles follow (1009-byte
+     * block). Packets can be split across WebSocket messages, so the phase/
+     * state is carried here.
+     */
+    class AdpcmStreamDecoder {
+        var stepIndex = 0
+        var predictor = 0
+        var blockCount = 0
+        var driftCount = 0
+
+        private var phase = 0 // 0 = search SYNC, 1 = read 4-byte header, 2 = decode packet
+        private var syncMatch = 0
+        private var header = ByteArray(4)
+        private var headerIndex = 0
+        private var syncCounter = 0
+
+        fun decode(data: ByteArray): ShortArray {
+            val out = ShortArray(data.size * 2)
+            var oi = 0
+            for (b in data) {
+                val v = b.toInt() and 0xff
+                when (phase) {
+                    0 -> {
+                        if (v == (SYNC[syncMatch].toInt() and 0xff)) {
+                            if (++syncMatch == 4) { phase = 1; headerIndex = 0 }
+                        } else {
+                            syncMatch = if (v == (SYNC[0].toInt() and 0xff)) 1 else 0
+                        }
+                    }
+                    1 -> {
+                        header[headerIndex++] = b
+                        if (headerIndex == 4) {
+                            val hdrStep = (header[0].toInt() and 0xff or (header[1].toInt() shl 8))
+                                .toShort().toInt().coerceIn(0, 88)
+                            val hdrPred = (header[2].toInt() and 0xff or (header[3].toInt() shl 8))
+                                .toShort().toInt()
+                            blockCount++
+                            if (BuildConfig.DEBUG &&
+                                (abs(predictor - hdrPred) > 64 || abs(stepIndex - hdrStep) > 1)
+                            ) {
+                                driftCount++
+                                Log.w("AdpcmSync", "state drift: pred=$predictor/$hdrPred step=$stepIndex/$hdrStep")
+                            }
+                            stepIndex = hdrStep
+                            predictor = hdrPred
+                            syncCounter = PACKET_BYTES
+                            phase = 2
+                        }
+                    }
+                    else -> {
+                        for (nibble in intArrayOf(v and 0x0f, v shr 4)) {
+                            val step = imaStepTable[stepIndex]
+                            var diff = step / 8
+                            if (nibble and 1 != 0) diff += step / 4
+                            if (nibble and 2 != 0) diff += step / 2
+                            if (nibble and 4 != 0) diff += step
+                            if (nibble and 8 != 0) diff = -diff
+                            predictor = (predictor + diff).coerceIn(-32768, 32767)
+                            stepIndex = (stepIndex + imaIndexTable[nibble]).coerceIn(0, 88)
+                            if (oi < out.size) out[oi++] = predictor.toShort()
+                        }
+                        if (--syncCounter == 0) { phase = 0; syncMatch = 0 }
+                    }
+                }
+            }
+            return out.copyOf(oi)
+        }
+
+        private companion object {
+            val SYNC = byteArrayOf(0x53, 0x59, 0x4e, 0x43) // "SYNC"
+            const val PACKET_BYTES = 1001 // 1001 ADPCM bytes after the 8-byte SYNC+header (1009-byte block)
+        }
+    }
+
+    /**
+     * Decode OpenWebRX IMA ADPCM. hasSync=true expects "SYNC" + 4-byte LE
+     * step/predictor + nibble-packed samples. hasSync=false with skipHeader=4
+     * handles the spectrum opcode's 4-byte step/predictor header.
+     */
+    fun decodeAdpcm(data: ByteArray, hasSync: Boolean, skipHeader: Int = 0): ShortArray {
+        var pos = 0
+        var stepIndex = 0
+        var predictor = 0
+
+        if (hasSync) {
+            var sync = -1
+            var i = 0
+            while (i + 4 <= data.size) {
+                if (data[i] == 'S'.code.toByte() &&
+                    data[i + 1] == 'Y'.code.toByte() &&
+                    data[i + 2] == 'N'.code.toByte() &&
+                    data[i + 3] == 'C'.code.toByte()
+                ) {
+                    sync = i
+                    break
+                }
+                i++
+            }
+            if (sync >= 0 && sync + 12 <= data.size) {
+                stepIndex = readLeInt(data, sync + 4).coerceIn(0, 88)
+                predictor = readLeShort(data, sync + 8)
+                pos = sync + 12
+            } else {
+                pos = 0
+            }
+        } else {
+            pos = skipHeader.coerceAtMost(data.size)
+        }
+
+        val out = ShortArray(data.size * 2)
+        var oi = 0
+        while (pos + 1 < data.size) {
+            val b = data[pos].toInt() and 0xff
+            for (nibble in intArrayOf(b and 0x0f, b shr 4)) {
+                val step = imaStepTable[stepIndex]
+                var diff = step / 8
+                if (nibble and 1 != 0) diff += step / 4
+                if (nibble and 2 != 0) diff += step / 2
+                if (nibble and 4 != 0) diff += step
+                if (nibble and 8 != 0) diff = -diff
+                predictor = (predictor + diff).coerceIn(-32768, 32767)
+                stepIndex = (stepIndex + imaIndexTable[nibble]).coerceIn(0, 88)
+                if (oi < out.size) out[oi++] = predictor.toShort()
+            }
+            pos++
+        }
+        return out.copyOf(oi)
+    }
+
+    fun decodeAudioFrame(frame: ByteArray): ShortArray? {
+        if (frame.isEmpty() || (frame[0].toInt() and 0xff) != 2) return null
+        return decodeAdpcm(frame.copyOfRange(1, frame.size), hasSync = true)
+    }
+
+    fun decodeSpectrumFrame(frame: ByteArray): ShortArray? {
+        if (frame.isEmpty() || (frame[0].toInt() and 0xff) != 1) return null
+        val data = frame.copyOfRange(1, frame.size)
+        val out = ShortArray(data.size * 2)
+        var index = 0
+        var predictor = 0
+        var i = 0
+        for (b in data) {
+            val value = b.toInt() and 0xff
+            for (nibble in intArrayOf(value and 0x0f, value shr 4)) {
+                val step = fftStepSizeTable[index]
+                var difference = step shr 3
+                if (nibble and 1 != 0) difference += step shr 2
+                if (nibble and 2 != 0) difference += step shr 1
+                if (nibble and 4 != 0) difference += step
+                if (nibble and 8 != 0) difference = -difference
+                predictor += difference
+                predictor = predictor.coerceIn(-32768, 32767)
+                index = (index + fftIndexAdjustTable[nibble]).coerceIn(0, 88)
+                out[i++] = predictor.toShort()
+            }
+        }
+        return out
+    }
+
+    private val fftStepSizeTable = intArrayOf(
+        7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
+        73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408,
+        449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
+        2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630,
+        9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
+        32767,
+    )
+
+    private val fftIndexAdjustTable = intArrayOf(
+        -1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8,
+    )
+
+    private fun readLeInt(data: ByteArray, offset: Int): Int {
+        return data[offset].toInt() or
+            (data[offset + 1].toInt() shl 8) or
+            (data[offset + 2].toInt() shl 16) or
+            (data[offset + 3].toInt() shl 24)
+    }
+
+    private fun readLeShort(data: ByteArray, offset: Int): Int {
+        val v = data[offset].toInt() or (data[offset + 1].toInt() shl 8)
+        return if (v and 0x8000 != 0) v - 0x10000 else v
+    }
+}

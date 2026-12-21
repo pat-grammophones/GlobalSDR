@@ -1,0 +1,2502 @@
+[
+  {
+    "freq": 1610,
+    "mode": "AM",
+    "label": "2300m broadcast 1"
+  },
+  {
+    "freq": 1622,
+    "mode": "USB",
+    "label": "2300m broadcast 2"
+  },
+  {
+    "freq": 1635,
+    "mode": "LSB",
+    "label": "2300m broadcast 3"
+  },
+  {
+    "freq": 1647,
+    "mode": "AM",
+    "label": "2300m broadcast 4"
+  },
+  {
+    "freq": 1659,
+    "mode": "USB",
+    "label": "2300m broadcast 5"
+  },
+  {
+    "freq": 1672,
+    "mode": "LSB",
+    "label": "2300m broadcast 6"
+  },
+  {
+    "freq": 1684,
+    "mode": "AM",
+    "label": "2300m broadcast 7"
+  },
+  {
+    "freq": 1696,
+    "mode": "USB",
+    "label": "2300m broadcast 8"
+  },
+  {
+    "freq": 1708,
+    "mode": "LSB",
+    "label": "2300m broadcast 9"
+  },
+  {
+    "freq": 1721,
+    "mode": "AM",
+    "label": "2300m broadcast 10"
+  },
+  {
+    "freq": 1733,
+    "mode": "USB",
+    "label": "2300m broadcast 11"
+  },
+  {
+    "freq": 1745,
+    "mode": "LSB",
+    "label": "2300m broadcast 12"
+  },
+  {
+    "freq": 1758,
+    "mode": "AM",
+    "label": "2300m broadcast 13"
+  },
+  {
+    "freq": 1770,
+    "mode": "USB",
+    "label": "2300m broadcast 14"
+  },
+  {
+    "freq": 1770,
+    "mode": "AM",
+    "label": "2200m broadcast 1"
+  },
+  {
+    "freq": 1772,
+    "mode": "USB",
+    "label": "2200m broadcast 2"
+  },
+  {
+    "freq": 1775,
+    "mode": "LSB",
+    "label": "2200m broadcast 3"
+  },
+  {
+    "freq": 1777,
+    "mode": "AM",
+    "label": "2200m broadcast 4"
+  },
+  {
+    "freq": 1779,
+    "mode": "USB",
+    "label": "2200m broadcast 5"
+  },
+  {
+    "freq": 1782,
+    "mode": "LSB",
+    "label": "2200m broadcast 6"
+  },
+  {
+    "freq": 1784,
+    "mode": "AM",
+    "label": "2200m broadcast 7"
+  },
+  {
+    "freq": 1786,
+    "mode": "USB",
+    "label": "2200m broadcast 8"
+  },
+  {
+    "freq": 1788,
+    "mode": "LSB",
+    "label": "2200m broadcast 9"
+  },
+  {
+    "freq": 1791,
+    "mode": "AM",
+    "label": "2200m broadcast 10"
+  },
+  {
+    "freq": 1793,
+    "mode": "USB",
+    "label": "2200m broadcast 11"
+  },
+  {
+    "freq": 1795,
+    "mode": "LSB",
+    "label": "2200m broadcast 12"
+  },
+  {
+    "freq": 1798,
+    "mode": "AM",
+    "label": "2200m broadcast 13"
+  },
+  {
+    "freq": 1800,
+    "mode": "USB",
+    "label": "2200m broadcast 14"
+  },
+  {
+    "freq": 1800,
+    "mode": "AM",
+    "label": "1900m broadcast 1"
+  },
+  {
+    "freq": 1804,
+    "mode": "USB",
+    "label": "1900m broadcast 2"
+  },
+  {
+    "freq": 1808,
+    "mode": "LSB",
+    "label": "1900m broadcast 3"
+  },
+  {
+    "freq": 1812,
+    "mode": "AM",
+    "label": "1900m broadcast 4"
+  },
+  {
+    "freq": 1815,
+    "mode": "USB",
+    "label": "1900m broadcast 5"
+  },
+  {
+    "freq": 1819,
+    "mode": "LSB",
+    "label": "1900m broadcast 6"
+  },
+  {
+    "freq": 1823,
+    "mode": "AM",
+    "label": "1900m broadcast 7"
+  },
+  {
+    "freq": 1827,
+    "mode": "USB",
+    "label": "1900m broadcast 8"
+  },
+  {
+    "freq": 1831,
+    "mode": "LSB",
+    "label": "1900m broadcast 9"
+  },
+  {
+    "freq": 1835,
+    "mode": "AM",
+    "label": "1900m broadcast 10"
+  },
+  {
+    "freq": 1838,
+    "mode": "USB",
+    "label": "1900m broadcast 11"
+  },
+  {
+    "freq": 1842,
+    "mode": "LSB",
+    "label": "1900m broadcast 12"
+  },
+  {
+    "freq": 1846,
+    "mode": "AM",
+    "label": "1900m broadcast 13"
+  },
+  {
+    "freq": 1850,
+    "mode": "USB",
+    "label": "1900m broadcast 14"
+  },
+  {
+    "freq": 1850,
+    "mode": "AM",
+    "label": "1600m broadcast 1"
+  },
+  {
+    "freq": 1854,
+    "mode": "USB",
+    "label": "1600m broadcast 2"
+  },
+  {
+    "freq": 1858,
+    "mode": "LSB",
+    "label": "1600m broadcast 3"
+  },
+  {
+    "freq": 1862,
+    "mode": "AM",
+    "label": "1600m broadcast 4"
+  },
+  {
+    "freq": 1865,
+    "mode": "USB",
+    "label": "1600m broadcast 5"
+  },
+  {
+    "freq": 1869,
+    "mode": "LSB",
+    "label": "1600m broadcast 6"
+  },
+  {
+    "freq": 1873,
+    "mode": "AM",
+    "label": "1600m broadcast 7"
+  },
+  {
+    "freq": 1877,
+    "mode": "USB",
+    "label": "1600m broadcast 8"
+  },
+  {
+    "freq": 1881,
+    "mode": "LSB",
+    "label": "1600m broadcast 9"
+  },
+  {
+    "freq": 1885,
+    "mode": "AM",
+    "label": "1600m broadcast 10"
+  },
+  {
+    "freq": 1888,
+    "mode": "USB",
+    "label": "1600m broadcast 11"
+  },
+  {
+    "freq": 1892,
+    "mode": "LSB",
+    "label": "1600m broadcast 12"
+  },
+  {
+    "freq": 1896,
+    "mode": "AM",
+    "label": "1600m broadcast 13"
+  },
+  {
+    "freq": 1900,
+    "mode": "USB",
+    "label": "1600m broadcast 14"
+  },
+  {
+    "freq": 1900,
+    "mode": "AM",
+    "label": "1500m broadcast 1"
+  },
+  {
+    "freq": 1904,
+    "mode": "USB",
+    "label": "1500m broadcast 2"
+  },
+  {
+    "freq": 1908,
+    "mode": "LSB",
+    "label": "1500m broadcast 3"
+  },
+  {
+    "freq": 1912,
+    "mode": "AM",
+    "label": "1500m broadcast 4"
+  },
+  {
+    "freq": 1915,
+    "mode": "USB",
+    "label": "1500m broadcast 5"
+  },
+  {
+    "freq": 1919,
+    "mode": "LSB",
+    "label": "1500m broadcast 6"
+  },
+  {
+    "freq": 1923,
+    "mode": "AM",
+    "label": "1500m broadcast 7"
+  },
+  {
+    "freq": 1927,
+    "mode": "USB",
+    "label": "1500m broadcast 8"
+  },
+  {
+    "freq": 1931,
+    "mode": "LSB",
+    "label": "1500m broadcast 9"
+  },
+  {
+    "freq": 1935,
+    "mode": "AM",
+    "label": "1500m broadcast 10"
+  },
+  {
+    "freq": 1938,
+    "mode": "USB",
+    "label": "1500m broadcast 11"
+  },
+  {
+    "freq": 1942,
+    "mode": "LSB",
+    "label": "1500m broadcast 12"
+  },
+  {
+    "freq": 1946,
+    "mode": "AM",
+    "label": "1500m broadcast 13"
+  },
+  {
+    "freq": 1950,
+    "mode": "USB",
+    "label": "1500m broadcast 14"
+  },
+  {
+    "freq": 1950,
+    "mode": "AM",
+    "label": "1300m broadcast 1"
+  },
+  {
+    "freq": 1954,
+    "mode": "USB",
+    "label": "1300m broadcast 2"
+  },
+  {
+    "freq": 1958,
+    "mode": "LSB",
+    "label": "1300m broadcast 3"
+  },
+  {
+    "freq": 1962,
+    "mode": "AM",
+    "label": "1300m broadcast 4"
+  },
+  {
+    "freq": 1965,
+    "mode": "USB",
+    "label": "1300m broadcast 5"
+  },
+  {
+    "freq": 1969,
+    "mode": "LSB",
+    "label": "1300m broadcast 6"
+  },
+  {
+    "freq": 1973,
+    "mode": "AM",
+    "label": "1300m broadcast 7"
+  },
+  {
+    "freq": 1977,
+    "mode": "USB",
+    "label": "1300m broadcast 8"
+  },
+  {
+    "freq": 1981,
+    "mode": "LSB",
+    "label": "1300m broadcast 9"
+  },
+  {
+    "freq": 1985,
+    "mode": "AM",
+    "label": "1300m broadcast 10"
+  },
+  {
+    "freq": 1988,
+    "mode": "USB",
+    "label": "1300m broadcast 11"
+  },
+  {
+    "freq": 1992,
+    "mode": "LSB",
+    "label": "1300m broadcast 12"
+  },
+  {
+    "freq": 1996,
+    "mode": "AM",
+    "label": "1300m broadcast 13"
+  },
+  {
+    "freq": 2000,
+    "mode": "USB",
+    "label": "1300m broadcast 14"
+  },
+  {
+    "freq": 2000,
+    "mode": "AM",
+    "label": "1200m broadcast 1"
+  },
+  {
+    "freq": 2004,
+    "mode": "USB",
+    "label": "1200m broadcast 2"
+  },
+  {
+    "freq": 2008,
+    "mode": "LSB",
+    "label": "1200m broadcast 3"
+  },
+  {
+    "freq": 2012,
+    "mode": "AM",
+    "label": "1200m broadcast 4"
+  },
+  {
+    "freq": 2015,
+    "mode": "USB",
+    "label": "1200m broadcast 5"
+  },
+  {
+    "freq": 2019,
+    "mode": "LSB",
+    "label": "1200m broadcast 6"
+  },
+  {
+    "freq": 2023,
+    "mode": "AM",
+    "label": "1200m broadcast 7"
+  },
+  {
+    "freq": 2027,
+    "mode": "USB",
+    "label": "1200m broadcast 8"
+  },
+  {
+    "freq": 2031,
+    "mode": "LSB",
+    "label": "1200m broadcast 9"
+  },
+  {
+    "freq": 2035,
+    "mode": "AM",
+    "label": "1200m broadcast 10"
+  },
+  {
+    "freq": 2038,
+    "mode": "USB",
+    "label": "1200m broadcast 11"
+  },
+  {
+    "freq": 2042,
+    "mode": "LSB",
+    "label": "1200m broadcast 12"
+  },
+  {
+    "freq": 2046,
+    "mode": "AM",
+    "label": "1200m broadcast 13"
+  },
+  {
+    "freq": 2050,
+    "mode": "USB",
+    "label": "1200m broadcast 14"
+  },
+  {
+    "freq": 2050,
+    "mode": "AM",
+    "label": "1100m broadcast 1"
+  },
+  {
+    "freq": 2058,
+    "mode": "USB",
+    "label": "1100m broadcast 2"
+  },
+  {
+    "freq": 2065,
+    "mode": "LSB",
+    "label": "1100m broadcast 3"
+  },
+  {
+    "freq": 2073,
+    "mode": "AM",
+    "label": "1100m broadcast 4"
+  },
+  {
+    "freq": 2081,
+    "mode": "USB",
+    "label": "1100m broadcast 5"
+  },
+  {
+    "freq": 2088,
+    "mode": "LSB",
+    "label": "1100m broadcast 6"
+  },
+  {
+    "freq": 2096,
+    "mode": "AM",
+    "label": "1100m broadcast 7"
+  },
+  {
+    "freq": 2104,
+    "mode": "USB",
+    "label": "1100m broadcast 8"
+  },
+  {
+    "freq": 2112,
+    "mode": "LSB",
+    "label": "1100m broadcast 9"
+  },
+  {
+    "freq": 2119,
+    "mode": "AM",
+    "label": "1100m broadcast 10"
+  },
+  {
+    "freq": 2127,
+    "mode": "USB",
+    "label": "1100m broadcast 11"
+  },
+  {
+    "freq": 2135,
+    "mode": "LSB",
+    "label": "1100m broadcast 12"
+  },
+  {
+    "freq": 2142,
+    "mode": "AM",
+    "label": "1100m broadcast 13"
+  },
+  {
+    "freq": 2150,
+    "mode": "USB",
+    "label": "1100m broadcast 14"
+  },
+  {
+    "freq": 2150,
+    "mode": "AM",
+    "label": "1000m broadcast 1"
+  },
+  {
+    "freq": 2154,
+    "mode": "USB",
+    "label": "1000m broadcast 2"
+  },
+  {
+    "freq": 2158,
+    "mode": "LSB",
+    "label": "1000m broadcast 3"
+  },
+  {
+    "freq": 2162,
+    "mode": "AM",
+    "label": "1000m broadcast 4"
+  },
+  {
+    "freq": 2165,
+    "mode": "USB",
+    "label": "1000m broadcast 5"
+  },
+  {
+    "freq": 2169,
+    "mode": "LSB",
+    "label": "1000m broadcast 6"
+  },
+  {
+    "freq": 2173,
+    "mode": "AM",
+    "label": "1000m broadcast 7"
+  },
+  {
+    "freq": 2177,
+    "mode": "USB",
+    "label": "1000m broadcast 8"
+  },
+  {
+    "freq": 2181,
+    "mode": "LSB",
+    "label": "1000m broadcast 9"
+  },
+  {
+    "freq": 2185,
+    "mode": "AM",
+    "label": "1000m broadcast 10"
+  },
+  {
+    "freq": 2188,
+    "mode": "USB",
+    "label": "1000m broadcast 11"
+  },
+  {
+    "freq": 2192,
+    "mode": "LSB",
+    "label": "1000m broadcast 12"
+  },
+  {
+    "freq": 2196,
+    "mode": "AM",
+    "label": "1000m broadcast 13"
+  },
+  {
+    "freq": 2200,
+    "mode": "USB",
+    "label": "1000m broadcast 14"
+  },
+  {
+    "freq": 2200,
+    "mode": "AM",
+    "label": "900m broadcast 1"
+  },
+  {
+    "freq": 2208,
+    "mode": "USB",
+    "label": "900m broadcast 2"
+  },
+  {
+    "freq": 2215,
+    "mode": "LSB",
+    "label": "900m broadcast 3"
+  },
+  {
+    "freq": 2223,
+    "mode": "AM",
+    "label": "900m broadcast 4"
+  },
+  {
+    "freq": 2231,
+    "mode": "USB",
+    "label": "900m broadcast 5"
+  },
+  {
+    "freq": 2238,
+    "mode": "LSB",
+    "label": "900m broadcast 6"
+  },
+  {
+    "freq": 2246,
+    "mode": "AM",
+    "label": "900m broadcast 7"
+  },
+  {
+    "freq": 2254,
+    "mode": "USB",
+    "label": "900m broadcast 8"
+  },
+  {
+    "freq": 2262,
+    "mode": "LSB",
+    "label": "900m broadcast 9"
+  },
+  {
+    "freq": 2269,
+    "mode": "AM",
+    "label": "900m broadcast 10"
+  },
+  {
+    "freq": 2277,
+    "mode": "USB",
+    "label": "900m broadcast 11"
+  },
+  {
+    "freq": 2285,
+    "mode": "LSB",
+    "label": "900m broadcast 12"
+  },
+  {
+    "freq": 2292,
+    "mode": "AM",
+    "label": "900m broadcast 13"
+  },
+  {
+    "freq": 2300,
+    "mode": "USB",
+    "label": "900m broadcast 14"
+  },
+  {
+    "freq": 2300,
+    "mode": "AM",
+    "label": "800m broadcast 1"
+  },
+  {
+    "freq": 2308,
+    "mode": "USB",
+    "label": "800m broadcast 2"
+  },
+  {
+    "freq": 2315,
+    "mode": "LSB",
+    "label": "800m broadcast 3"
+  },
+  {
+    "freq": 2323,
+    "mode": "AM",
+    "label": "800m broadcast 4"
+  },
+  {
+    "freq": 2331,
+    "mode": "USB",
+    "label": "800m broadcast 5"
+  },
+  {
+    "freq": 2338,
+    "mode": "LSB",
+    "label": "800m broadcast 6"
+  },
+  {
+    "freq": 2346,
+    "mode": "AM",
+    "label": "800m broadcast 7"
+  },
+  {
+    "freq": 2354,
+    "mode": "USB",
+    "label": "800m broadcast 8"
+  },
+  {
+    "freq": 2362,
+    "mode": "LSB",
+    "label": "800m broadcast 9"
+  },
+  {
+    "freq": 2369,
+    "mode": "AM",
+    "label": "800m broadcast 10"
+  },
+  {
+    "freq": 2377,
+    "mode": "USB",
+    "label": "800m broadcast 11"
+  },
+  {
+    "freq": 2385,
+    "mode": "LSB",
+    "label": "800m broadcast 12"
+  },
+  {
+    "freq": 2392,
+    "mode": "AM",
+    "label": "800m broadcast 13"
+  },
+  {
+    "freq": 2400,
+    "mode": "USB",
+    "label": "800m broadcast 14"
+  },
+  {
+    "freq": 2400,
+    "mode": "AM",
+    "label": "700m broadcast 1"
+  },
+  {
+    "freq": 2408,
+    "mode": "USB",
+    "label": "700m broadcast 2"
+  },
+  {
+    "freq": 2415,
+    "mode": "LSB",
+    "label": "700m broadcast 3"
+  },
+  {
+    "freq": 2423,
+    "mode": "AM",
+    "label": "700m broadcast 4"
+  },
+  {
+    "freq": 2431,
+    "mode": "USB",
+    "label": "700m broadcast 5"
+  },
+  {
+    "freq": 2438,
+    "mode": "LSB",
+    "label": "700m broadcast 6"
+  },
+  {
+    "freq": 2446,
+    "mode": "AM",
+    "label": "700m broadcast 7"
+  },
+  {
+    "freq": 2454,
+    "mode": "USB",
+    "label": "700m broadcast 8"
+  },
+  {
+    "freq": 2462,
+    "mode": "LSB",
+    "label": "700m broadcast 9"
+  },
+  {
+    "freq": 2469,
+    "mode": "AM",
+    "label": "700m broadcast 10"
+  },
+  {
+    "freq": 2477,
+    "mode": "USB",
+    "label": "700m broadcast 11"
+  },
+  {
+    "freq": 2485,
+    "mode": "LSB",
+    "label": "700m broadcast 12"
+  },
+  {
+    "freq": 2492,
+    "mode": "AM",
+    "label": "700m broadcast 13"
+  },
+  {
+    "freq": 2500,
+    "mode": "USB",
+    "label": "700m broadcast 14"
+  },
+  {
+    "freq": 2500,
+    "mode": "AM",
+    "label": "600m broadcast 1"
+  },
+  {
+    "freq": 2508,
+    "mode": "USB",
+    "label": "600m broadcast 2"
+  },
+  {
+    "freq": 2515,
+    "mode": "LSB",
+    "label": "600m broadcast 3"
+  },
+  {
+    "freq": 2523,
+    "mode": "AM",
+    "label": "600m broadcast 4"
+  },
+  {
+    "freq": 2531,
+    "mode": "USB",
+    "label": "600m broadcast 5"
+  },
+  {
+    "freq": 2538,
+    "mode": "LSB",
+    "label": "600m broadcast 6"
+  },
+  {
+    "freq": 2546,
+    "mode": "AM",
+    "label": "600m broadcast 7"
+  },
+  {
+    "freq": 2554,
+    "mode": "USB",
+    "label": "600m broadcast 8"
+  },
+  {
+    "freq": 2562,
+    "mode": "LSB",
+    "label": "600m broadcast 9"
+  },
+  {
+    "freq": 2569,
+    "mode": "AM",
+    "label": "600m broadcast 10"
+  },
+  {
+    "freq": 2577,
+    "mode": "USB",
+    "label": "600m broadcast 11"
+  },
+  {
+    "freq": 2585,
+    "mode": "LSB",
+    "label": "600m broadcast 12"
+  },
+  {
+    "freq": 2592,
+    "mode": "AM",
+    "label": "600m broadcast 13"
+  },
+  {
+    "freq": 2600,
+    "mode": "USB",
+    "label": "600m broadcast 14"
+  },
+  {
+    "freq": 2600,
+    "mode": "AM",
+    "label": "500m broadcast 1"
+  },
+  {
+    "freq": 2608,
+    "mode": "USB",
+    "label": "500m broadcast 2"
+  },
+  {
+    "freq": 2615,
+    "mode": "LSB",
+    "label": "500m broadcast 3"
+  },
+  {
+    "freq": 2623,
+    "mode": "AM",
+    "label": "500m broadcast 4"
+  },
+  {
+    "freq": 2631,
+    "mode": "USB",
+    "label": "500m broadcast 5"
+  },
+  {
+    "freq": 2638,
+    "mode": "LSB",
+    "label": "500m broadcast 6"
+  },
+  {
+    "freq": 2646,
+    "mode": "AM",
+    "label": "500m broadcast 7"
+  },
+  {
+    "freq": 2654,
+    "mode": "USB",
+    "label": "500m broadcast 8"
+  },
+  {
+    "freq": 2662,
+    "mode": "LSB",
+    "label": "500m broadcast 9"
+  },
+  {
+    "freq": 2669,
+    "mode": "AM",
+    "label": "500m broadcast 10"
+  },
+  {
+    "freq": 2677,
+    "mode": "USB",
+    "label": "500m broadcast 11"
+  },
+  {
+    "freq": 2685,
+    "mode": "LSB",
+    "label": "500m broadcast 12"
+  },
+  {
+    "freq": 2692,
+    "mode": "AM",
+    "label": "500m broadcast 13"
+  },
+  {
+    "freq": 2700,
+    "mode": "USB",
+    "label": "500m broadcast 14"
+  },
+  {
+    "freq": 2700,
+    "mode": "AM",
+    "label": "400m broadcast 1"
+  },
+  {
+    "freq": 2708,
+    "mode": "USB",
+    "label": "400m broadcast 2"
+  },
+  {
+    "freq": 2715,
+    "mode": "LSB",
+    "label": "400m broadcast 3"
+  },
+  {
+    "freq": 2723,
+    "mode": "AM",
+    "label": "400m broadcast 4"
+  },
+  {
+    "freq": 2731,
+    "mode": "USB",
+    "label": "400m broadcast 5"
+  },
+  {
+    "freq": 2738,
+    "mode": "LSB",
+    "label": "400m broadcast 6"
+  },
+  {
+    "freq": 2746,
+    "mode": "AM",
+    "label": "400m broadcast 7"
+  },
+  {
+    "freq": 2754,
+    "mode": "USB",
+    "label": "400m broadcast 8"
+  },
+  {
+    "freq": 2762,
+    "mode": "LSB",
+    "label": "400m broadcast 9"
+  },
+  {
+    "freq": 2769,
+    "mode": "AM",
+    "label": "400m broadcast 10"
+  },
+  {
+    "freq": 2777,
+    "mode": "USB",
+    "label": "400m broadcast 11"
+  },
+  {
+    "freq": 2785,
+    "mode": "LSB",
+    "label": "400m broadcast 12"
+  },
+  {
+    "freq": 2792,
+    "mode": "AM",
+    "label": "400m broadcast 13"
+  },
+  {
+    "freq": 2800,
+    "mode": "USB",
+    "label": "400m broadcast 14"
+  },
+  {
+    "freq": 2800,
+    "mode": "AM",
+    "label": "300m broadcast 1"
+  },
+  {
+    "freq": 2808,
+    "mode": "USB",
+    "label": "300m broadcast 2"
+  },
+  {
+    "freq": 2815,
+    "mode": "LSB",
+    "label": "300m broadcast 3"
+  },
+  {
+    "freq": 2823,
+    "mode": "AM",
+    "label": "300m broadcast 4"
+  },
+  {
+    "freq": 2831,
+    "mode": "USB",
+    "label": "300m broadcast 5"
+  },
+  {
+    "freq": 2838,
+    "mode": "LSB",
+    "label": "300m broadcast 6"
+  },
+  {
+    "freq": 2846,
+    "mode": "AM",
+    "label": "300m broadcast 7"
+  },
+  {
+    "freq": 2854,
+    "mode": "USB",
+    "label": "300m broadcast 8"
+  },
+  {
+    "freq": 2862,
+    "mode": "LSB",
+    "label": "300m broadcast 9"
+  },
+  {
+    "freq": 2869,
+    "mode": "AM",
+    "label": "300m broadcast 10"
+  },
+  {
+    "freq": 2877,
+    "mode": "USB",
+    "label": "300m broadcast 11"
+  },
+  {
+    "freq": 2885,
+    "mode": "LSB",
+    "label": "300m broadcast 12"
+  },
+  {
+    "freq": 2892,
+    "mode": "AM",
+    "label": "300m broadcast 13"
+  },
+  {
+    "freq": 2900,
+    "mode": "USB",
+    "label": "300m broadcast 14"
+  },
+  {
+    "freq": 2900,
+    "mode": "AM",
+    "label": "250m broadcast 1"
+  },
+  {
+    "freq": 2911,
+    "mode": "USB",
+    "label": "250m broadcast 2"
+  },
+  {
+    "freq": 2922,
+    "mode": "LSB",
+    "label": "250m broadcast 3"
+  },
+  {
+    "freq": 2933,
+    "mode": "AM",
+    "label": "250m broadcast 4"
+  },
+  {
+    "freq": 2944,
+    "mode": "USB",
+    "label": "250m broadcast 5"
+  },
+  {
+    "freq": 2956,
+    "mode": "LSB",
+    "label": "250m broadcast 6"
+  },
+  {
+    "freq": 2967,
+    "mode": "AM",
+    "label": "250m broadcast 7"
+  },
+  {
+    "freq": 2978,
+    "mode": "USB",
+    "label": "250m broadcast 8"
+  },
+  {
+    "freq": 2989,
+    "mode": "LSB",
+    "label": "250m broadcast 9"
+  },
+  {
+    "freq": 3000,
+    "mode": "AM",
+    "label": "250m broadcast 10"
+  },
+  {
+    "freq": 1800,
+    "mode": "USB",
+    "label": "160m dial 1"
+  },
+  {
+    "freq": 1811,
+    "mode": "LSB",
+    "label": "160m chunk 2"
+  },
+  {
+    "freq": 1821,
+    "mode": "USB",
+    "label": "160m group 3"
+  },
+  {
+    "freq": 1832,
+    "mode": "LSB",
+    "label": "160m dial 4"
+  },
+  {
+    "freq": 1842,
+    "mode": "USB",
+    "label": "160m chunk 5"
+  },
+  {
+    "freq": 1853,
+    "mode": "LSB",
+    "label": "160m group 6"
+  },
+  {
+    "freq": 1863,
+    "mode": "USB",
+    "label": "160m dial 7"
+  },
+  {
+    "freq": 1874,
+    "mode": "LSB",
+    "label": "160m chunk 8"
+  },
+  {
+    "freq": 1884,
+    "mode": "USB",
+    "label": "160m group 9"
+  },
+  {
+    "freq": 1895,
+    "mode": "LSB",
+    "label": "160m dial 10"
+  },
+  {
+    "freq": 1905,
+    "mode": "USB",
+    "label": "160m chunk 11"
+  },
+  {
+    "freq": 1916,
+    "mode": "LSB",
+    "label": "160m group 12"
+  },
+  {
+    "freq": 1926,
+    "mode": "USB",
+    "label": "160m dial 13"
+  },
+  {
+    "freq": 1937,
+    "mode": "LSB",
+    "label": "160m chunk 14"
+  },
+  {
+    "freq": 1947,
+    "mode": "USB",
+    "label": "160m group 15"
+  },
+  {
+    "freq": 1958,
+    "mode": "LSB",
+    "label": "160m dial 16"
+  },
+  {
+    "freq": 1968,
+    "mode": "USB",
+    "label": "160m chunk 17"
+  },
+  {
+    "freq": 1979,
+    "mode": "LSB",
+    "label": "160m group 18"
+  },
+  {
+    "freq": 1989,
+    "mode": "USB",
+    "label": "160m dial 19"
+  },
+  {
+    "freq": 2000,
+    "mode": "LSB",
+    "label": "160m chunk 20"
+  },
+  {
+    "freq": 3500,
+    "mode": "USB",
+    "label": "80m dial 1"
+  },
+  {
+    "freq": 3521,
+    "mode": "LSB",
+    "label": "80m chunk 2"
+  },
+  {
+    "freq": 3542,
+    "mode": "USB",
+    "label": "80m group 3"
+  },
+  {
+    "freq": 3563,
+    "mode": "LSB",
+    "label": "80m dial 4"
+  },
+  {
+    "freq": 3584,
+    "mode": "USB",
+    "label": "80m chunk 5"
+  },
+  {
+    "freq": 3605,
+    "mode": "LSB",
+    "label": "80m group 6"
+  },
+  {
+    "freq": 3626,
+    "mode": "USB",
+    "label": "80m dial 7"
+  },
+  {
+    "freq": 3647,
+    "mode": "LSB",
+    "label": "80m chunk 8"
+  },
+  {
+    "freq": 3668,
+    "mode": "USB",
+    "label": "80m group 9"
+  },
+  {
+    "freq": 3689,
+    "mode": "LSB",
+    "label": "80m dial 10"
+  },
+  {
+    "freq": 3711,
+    "mode": "USB",
+    "label": "80m chunk 11"
+  },
+  {
+    "freq": 3732,
+    "mode": "LSB",
+    "label": "80m group 12"
+  },
+  {
+    "freq": 3753,
+    "mode": "USB",
+    "label": "80m dial 13"
+  },
+  {
+    "freq": 3774,
+    "mode": "LSB",
+    "label": "80m chunk 14"
+  },
+  {
+    "freq": 3795,
+    "mode": "USB",
+    "label": "80m group 15"
+  },
+  {
+    "freq": 3816,
+    "mode": "LSB",
+    "label": "80m dial 16"
+  },
+  {
+    "freq": 3837,
+    "mode": "USB",
+    "label": "80m chunk 17"
+  },
+  {
+    "freq": 3858,
+    "mode": "LSB",
+    "label": "80m group 18"
+  },
+  {
+    "freq": 3879,
+    "mode": "USB",
+    "label": "80m dial 19"
+  },
+  {
+    "freq": 3900,
+    "mode": "LSB",
+    "label": "80m chunk 20"
+  },
+  {
+    "freq": 7000,
+    "mode": "USB",
+    "label": "40m dial 1"
+  },
+  {
+    "freq": 7016,
+    "mode": "LSB",
+    "label": "40m chunk 2"
+  },
+  {
+    "freq": 7032,
+    "mode": "USB",
+    "label": "40m group 3"
+  },
+  {
+    "freq": 7047,
+    "mode": "LSB",
+    "label": "40m dial 4"
+  },
+  {
+    "freq": 7063,
+    "mode": "USB",
+    "label": "40m chunk 5"
+  },
+  {
+    "freq": 7079,
+    "mode": "LSB",
+    "label": "40m group 6"
+  },
+  {
+    "freq": 7095,
+    "mode": "USB",
+    "label": "40m dial 7"
+  },
+  {
+    "freq": 7111,
+    "mode": "LSB",
+    "label": "40m chunk 8"
+  },
+  {
+    "freq": 7126,
+    "mode": "USB",
+    "label": "40m group 9"
+  },
+  {
+    "freq": 7142,
+    "mode": "LSB",
+    "label": "40m dial 10"
+  },
+  {
+    "freq": 7158,
+    "mode": "USB",
+    "label": "40m chunk 11"
+  },
+  {
+    "freq": 7174,
+    "mode": "LSB",
+    "label": "40m group 12"
+  },
+  {
+    "freq": 7189,
+    "mode": "USB",
+    "label": "40m dial 13"
+  },
+  {
+    "freq": 7205,
+    "mode": "LSB",
+    "label": "40m chunk 14"
+  },
+  {
+    "freq": 7221,
+    "mode": "USB",
+    "label": "40m group 15"
+  },
+  {
+    "freq": 7237,
+    "mode": "LSB",
+    "label": "40m dial 16"
+  },
+  {
+    "freq": 7253,
+    "mode": "USB",
+    "label": "40m chunk 17"
+  },
+  {
+    "freq": 7268,
+    "mode": "LSB",
+    "label": "40m group 18"
+  },
+  {
+    "freq": 7284,
+    "mode": "USB",
+    "label": "40m dial 19"
+  },
+  {
+    "freq": 7300,
+    "mode": "LSB",
+    "label": "40m chunk 20"
+  },
+  {
+    "freq": 10100,
+    "mode": "CW",
+    "label": "30m dial 1"
+  },
+  {
+    "freq": 10107,
+    "mode": "CW",
+    "label": "30m chunk 2"
+  },
+  {
+    "freq": 10114,
+    "mode": "CW",
+    "label": "30m group 3"
+  },
+  {
+    "freq": 10121,
+    "mode": "CW",
+    "label": "30m dial 4"
+  },
+  {
+    "freq": 10129,
+    "mode": "CW",
+    "label": "30m chunk 5"
+  },
+  {
+    "freq": 10136,
+    "mode": "CW",
+    "label": "30m group 6"
+  },
+  {
+    "freq": 10143,
+    "mode": "CW",
+    "label": "30m dial 7"
+  },
+  {
+    "freq": 10150,
+    "mode": "CW",
+    "label": "30m chunk 8"
+  },
+  {
+    "freq": 14000,
+    "mode": "USB",
+    "label": "20m dial 1"
+  },
+  {
+    "freq": 14018,
+    "mode": "LSB",
+    "label": "20m chunk 2"
+  },
+  {
+    "freq": 14037,
+    "mode": "USB",
+    "label": "20m group 3"
+  },
+  {
+    "freq": 14055,
+    "mode": "LSB",
+    "label": "20m dial 4"
+  },
+  {
+    "freq": 14074,
+    "mode": "USB",
+    "label": "20m chunk 5"
+  },
+  {
+    "freq": 14092,
+    "mode": "LSB",
+    "label": "20m group 6"
+  },
+  {
+    "freq": 14111,
+    "mode": "USB",
+    "label": "20m dial 7"
+  },
+  {
+    "freq": 14129,
+    "mode": "LSB",
+    "label": "20m chunk 8"
+  },
+  {
+    "freq": 14147,
+    "mode": "USB",
+    "label": "20m group 9"
+  },
+  {
+    "freq": 14166,
+    "mode": "LSB",
+    "label": "20m dial 10"
+  },
+  {
+    "freq": 14184,
+    "mode": "USB",
+    "label": "20m chunk 11"
+  },
+  {
+    "freq": 14203,
+    "mode": "LSB",
+    "label": "20m group 12"
+  },
+  {
+    "freq": 14221,
+    "mode": "USB",
+    "label": "20m dial 13"
+  },
+  {
+    "freq": 14239,
+    "mode": "LSB",
+    "label": "20m chunk 14"
+  },
+  {
+    "freq": 14258,
+    "mode": "USB",
+    "label": "20m group 15"
+  },
+  {
+    "freq": 14276,
+    "mode": "LSB",
+    "label": "20m dial 16"
+  },
+  {
+    "freq": 14295,
+    "mode": "USB",
+    "label": "20m chunk 17"
+  },
+  {
+    "freq": 14313,
+    "mode": "LSB",
+    "label": "20m group 18"
+  },
+  {
+    "freq": 14332,
+    "mode": "USB",
+    "label": "20m dial 19"
+  },
+  {
+    "freq": 14350,
+    "mode": "LSB",
+    "label": "20m chunk 20"
+  },
+  {
+    "freq": 18060,
+    "mode": "USB",
+    "label": "17m dial 1"
+  },
+  {
+    "freq": 18065,
+    "mode": "LSB",
+    "label": "17m chunk 2"
+  },
+  {
+    "freq": 18071,
+    "mode": "USB",
+    "label": "17m group 3"
+  },
+  {
+    "freq": 18076,
+    "mode": "LSB",
+    "label": "17m dial 4"
+  },
+  {
+    "freq": 18081,
+    "mode": "USB",
+    "label": "17m chunk 5"
+  },
+  {
+    "freq": 18086,
+    "mode": "LSB",
+    "label": "17m group 6"
+  },
+  {
+    "freq": 18092,
+    "mode": "USB",
+    "label": "17m dial 7"
+  },
+  {
+    "freq": 18097,
+    "mode": "LSB",
+    "label": "17m chunk 8"
+  },
+  {
+    "freq": 18102,
+    "mode": "USB",
+    "label": "17m group 9"
+  },
+  {
+    "freq": 18107,
+    "mode": "LSB",
+    "label": "17m dial 10"
+  },
+  {
+    "freq": 18113,
+    "mode": "USB",
+    "label": "17m chunk 11"
+  },
+  {
+    "freq": 18118,
+    "mode": "LSB",
+    "label": "17m group 12"
+  },
+  {
+    "freq": 18123,
+    "mode": "USB",
+    "label": "17m dial 13"
+  },
+  {
+    "freq": 18128,
+    "mode": "LSB",
+    "label": "17m chunk 14"
+  },
+  {
+    "freq": 18134,
+    "mode": "USB",
+    "label": "17m group 15"
+  },
+  {
+    "freq": 18139,
+    "mode": "LSB",
+    "label": "17m dial 16"
+  },
+  {
+    "freq": 18144,
+    "mode": "USB",
+    "label": "17m chunk 17"
+  },
+  {
+    "freq": 18149,
+    "mode": "LSB",
+    "label": "17m group 18"
+  },
+  {
+    "freq": 18155,
+    "mode": "USB",
+    "label": "17m dial 19"
+  },
+  {
+    "freq": 18160,
+    "mode": "LSB",
+    "label": "17m chunk 20"
+  },
+  {
+    "freq": 21000,
+    "mode": "USB",
+    "label": "15m dial 1"
+  },
+  {
+    "freq": 21024,
+    "mode": "LSB",
+    "label": "15m chunk 2"
+  },
+  {
+    "freq": 21047,
+    "mode": "USB",
+    "label": "15m group 3"
+  },
+  {
+    "freq": 21071,
+    "mode": "LSB",
+    "label": "15m dial 4"
+  },
+  {
+    "freq": 21095,
+    "mode": "USB",
+    "label": "15m chunk 5"
+  },
+  {
+    "freq": 21118,
+    "mode": "LSB",
+    "label": "15m group 6"
+  },
+  {
+    "freq": 21142,
+    "mode": "USB",
+    "label": "15m dial 7"
+  },
+  {
+    "freq": 21166,
+    "mode": "LSB",
+    "label": "15m chunk 8"
+  },
+  {
+    "freq": 21189,
+    "mode": "USB",
+    "label": "15m group 9"
+  },
+  {
+    "freq": 21213,
+    "mode": "LSB",
+    "label": "15m dial 10"
+  },
+  {
+    "freq": 21237,
+    "mode": "USB",
+    "label": "15m chunk 11"
+  },
+  {
+    "freq": 21261,
+    "mode": "LSB",
+    "label": "15m group 12"
+  },
+  {
+    "freq": 21284,
+    "mode": "USB",
+    "label": "15m dial 13"
+  },
+  {
+    "freq": 21308,
+    "mode": "LSB",
+    "label": "15m chunk 14"
+  },
+  {
+    "freq": 21332,
+    "mode": "USB",
+    "label": "15m group 15"
+  },
+  {
+    "freq": 21355,
+    "mode": "LSB",
+    "label": "15m dial 16"
+  },
+  {
+    "freq": 21379,
+    "mode": "USB",
+    "label": "15m chunk 17"
+  },
+  {
+    "freq": 21403,
+    "mode": "LSB",
+    "label": "15m group 18"
+  },
+  {
+    "freq": 21426,
+    "mode": "USB",
+    "label": "15m dial 19"
+  },
+  {
+    "freq": 21450,
+    "mode": "LSB",
+    "label": "15m chunk 20"
+  },
+  {
+    "freq": 24890,
+    "mode": "USB",
+    "label": "12m dial 1"
+  },
+  {
+    "freq": 24895,
+    "mode": "LSB",
+    "label": "12m chunk 2"
+  },
+  {
+    "freq": 24901,
+    "mode": "USB",
+    "label": "12m group 3"
+  },
+  {
+    "freq": 24906,
+    "mode": "LSB",
+    "label": "12m dial 4"
+  },
+  {
+    "freq": 24911,
+    "mode": "USB",
+    "label": "12m chunk 5"
+  },
+  {
+    "freq": 24916,
+    "mode": "LSB",
+    "label": "12m group 6"
+  },
+  {
+    "freq": 24922,
+    "mode": "USB",
+    "label": "12m dial 7"
+  },
+  {
+    "freq": 24927,
+    "mode": "LSB",
+    "label": "12m chunk 8"
+  },
+  {
+    "freq": 24932,
+    "mode": "USB",
+    "label": "12m group 9"
+  },
+  {
+    "freq": 24937,
+    "mode": "LSB",
+    "label": "12m dial 10"
+  },
+  {
+    "freq": 24943,
+    "mode": "USB",
+    "label": "12m chunk 11"
+  },
+  {
+    "freq": 24948,
+    "mode": "LSB",
+    "label": "12m group 12"
+  },
+  {
+    "freq": 24953,
+    "mode": "USB",
+    "label": "12m dial 13"
+  },
+  {
+    "freq": 24958,
+    "mode": "LSB",
+    "label": "12m chunk 14"
+  },
+  {
+    "freq": 24964,
+    "mode": "USB",
+    "label": "12m group 15"
+  },
+  {
+    "freq": 24969,
+    "mode": "LSB",
+    "label": "12m dial 16"
+  },
+  {
+    "freq": 24974,
+    "mode": "USB",
+    "label": "12m chunk 17"
+  },
+  {
+    "freq": 24979,
+    "mode": "LSB",
+    "label": "12m group 18"
+  },
+  {
+    "freq": 24985,
+    "mode": "USB",
+    "label": "12m dial 19"
+  },
+  {
+    "freq": 24990,
+    "mode": "LSB",
+    "label": "12m chunk 20"
+  },
+  {
+    "freq": 28000,
+    "mode": "USB",
+    "label": "10m dial 1"
+  },
+  {
+    "freq": 28089,
+    "mode": "LSB",
+    "label": "10m chunk 2"
+  },
+  {
+    "freq": 28179,
+    "mode": "USB",
+    "label": "10m group 3"
+  },
+  {
+    "freq": 28268,
+    "mode": "LSB",
+    "label": "10m dial 4"
+  },
+  {
+    "freq": 28358,
+    "mode": "USB",
+    "label": "10m chunk 5"
+  },
+  {
+    "freq": 28447,
+    "mode": "LSB",
+    "label": "10m group 6"
+  },
+  {
+    "freq": 28537,
+    "mode": "USB",
+    "label": "10m dial 7"
+  },
+  {
+    "freq": 28626,
+    "mode": "LSB",
+    "label": "10m chunk 8"
+  },
+  {
+    "freq": 28716,
+    "mode": "USB",
+    "label": "10m group 9"
+  },
+  {
+    "freq": 28805,
+    "mode": "LSB",
+    "label": "10m dial 10"
+  },
+  {
+    "freq": 28895,
+    "mode": "USB",
+    "label": "10m chunk 11"
+  },
+  {
+    "freq": 28984,
+    "mode": "LSB",
+    "label": "10m group 12"
+  },
+  {
+    "freq": 29074,
+    "mode": "USB",
+    "label": "10m dial 13"
+  },
+  {
+    "freq": 29163,
+    "mode": "LSB",
+    "label": "10m chunk 14"
+  },
+  {
+    "freq": 29253,
+    "mode": "USB",
+    "label": "10m group 15"
+  },
+  {
+    "freq": 29342,
+    "mode": "LSB",
+    "label": "10m dial 16"
+  },
+  {
+    "freq": 29432,
+    "mode": "USB",
+    "label": "10m chunk 17"
+  },
+  {
+    "freq": 29521,
+    "mode": "LSB",
+    "label": "10m group 18"
+  },
+  {
+    "freq": 29611,
+    "mode": "USB",
+    "label": "10m dial 19"
+  },
+  {
+    "freq": 29700,
+    "mode": "LSB",
+    "label": "10m chunk 20"
+  },
+  {
+    "freq": 50000,
+    "mode": "FM",
+    "label": "6m dial 1"
+  },
+  {
+    "freq": 50211,
+    "mode": "FM",
+    "label": "6m chunk 2"
+  },
+  {
+    "freq": 50421,
+    "mode": "FM",
+    "label": "6m group 3"
+  },
+  {
+    "freq": 50632,
+    "mode": "FM",
+    "label": "6m dial 4"
+  },
+  {
+    "freq": 50842,
+    "mode": "FM",
+    "label": "6m chunk 5"
+  },
+  {
+    "freq": 51053,
+    "mode": "FM",
+    "label": "6m group 6"
+  },
+  {
+    "freq": 51263,
+    "mode": "FM",
+    "label": "6m dial 7"
+  },
+  {
+    "freq": 51474,
+    "mode": "FM",
+    "label": "6m chunk 8"
+  },
+  {
+    "freq": 51684,
+    "mode": "FM",
+    "label": "6m group 9"
+  },
+  {
+    "freq": 51895,
+    "mode": "FM",
+    "label": "6m dial 10"
+  },
+  {
+    "freq": 52105,
+    "mode": "FM",
+    "label": "6m chunk 11"
+  },
+  {
+    "freq": 52316,
+    "mode": "FM",
+    "label": "6m group 12"
+  },
+  {
+    "freq": 52526,
+    "mode": "FM",
+    "label": "6m dial 13"
+  },
+  {
+    "freq": 52737,
+    "mode": "FM",
+    "label": "6m chunk 14"
+  },
+  {
+    "freq": 52947,
+    "mode": "FM",
+    "label": "6m group 15"
+  },
+  {
+    "freq": 53158,
+    "mode": "FM",
+    "label": "6m dial 16"
+  },
+  {
+    "freq": 53368,
+    "mode": "FM",
+    "label": "6m chunk 17"
+  },
+  {
+    "freq": 53579,
+    "mode": "FM",
+    "label": "6m group 18"
+  },
+  {
+    "freq": 53789,
+    "mode": "FM",
+    "label": "6m dial 19"
+  },
+  {
+    "freq": 54000,
+    "mode": "FM",
+    "label": "6m chunk 20"
+  },
+  {
+    "freq": 144000,
+    "mode": "FM",
+    "label": "2m dial 1"
+  },
+  {
+    "freq": 144211,
+    "mode": "FM",
+    "label": "2m chunk 2"
+  },
+  {
+    "freq": 144421,
+    "mode": "FM",
+    "label": "2m group 3"
+  },
+  {
+    "freq": 144632,
+    "mode": "FM",
+    "label": "2m dial 4"
+  },
+  {
+    "freq": 144842,
+    "mode": "FM",
+    "label": "2m chunk 5"
+  },
+  {
+    "freq": 145053,
+    "mode": "FM",
+    "label": "2m group 6"
+  },
+  {
+    "freq": 145263,
+    "mode": "FM",
+    "label": "2m dial 7"
+  },
+  {
+    "freq": 145474,
+    "mode": "FM",
+    "label": "2m chunk 8"
+  },
+  {
+    "freq": 145684,
+    "mode": "FM",
+    "label": "2m group 9"
+  },
+  {
+    "freq": 145895,
+    "mode": "FM",
+    "label": "2m dial 10"
+  },
+  {
+    "freq": 146105,
+    "mode": "FM",
+    "label": "2m chunk 11"
+  },
+  {
+    "freq": 146316,
+    "mode": "FM",
+    "label": "2m group 12"
+  },
+  {
+    "freq": 146526,
+    "mode": "FM",
+    "label": "2m dial 13"
+  },
+  {
+    "freq": 146737,
+    "mode": "FM",
+    "label": "2m chunk 14"
+  },
+  {
+    "freq": 146947,
+    "mode": "FM",
+    "label": "2m group 15"
+  },
+  {
+    "freq": 147158,
+    "mode": "FM",
+    "label": "2m dial 16"
+  },
+  {
+    "freq": 147368,
+    "mode": "FM",
+    "label": "2m chunk 17"
+  },
+  {
+    "freq": 147579,
+    "mode": "FM",
+    "label": "2m group 18"
+  },
+  {
+    "freq": 147789,
+    "mode": "FM",
+    "label": "2m dial 19"
+  },
+  {
+    "freq": 148000,
+    "mode": "FM",
+    "label": "2m chunk 20"
+  },
+  {
+    "freq": 430000,
+    "mode": "FM",
+    "label": "70cm dial 1"
+  },
+  {
+    "freq": 430526,
+    "mode": "FM",
+    "label": "70cm chunk 2"
+  },
+  {
+    "freq": 431053,
+    "mode": "FM",
+    "label": "70cm group 3"
+  },
+  {
+    "freq": 431579,
+    "mode": "FM",
+    "label": "70cm dial 4"
+  },
+  {
+    "freq": 432105,
+    "mode": "FM",
+    "label": "70cm chunk 5"
+  },
+  {
+    "freq": 432632,
+    "mode": "FM",
+    "label": "70cm group 6"
+  },
+  {
+    "freq": 433158,
+    "mode": "FM",
+    "label": "70cm dial 7"
+  },
+  {
+    "freq": 433684,
+    "mode": "FM",
+    "label": "70cm chunk 8"
+  },
+  {
+    "freq": 434211,
+    "mode": "FM",
+    "label": "70cm group 9"
+  },
+  {
+    "freq": 434737,
+    "mode": "FM",
+    "label": "70cm dial 10"
+  },
+  {
+    "freq": 435263,
+    "mode": "FM",
+    "label": "70cm chunk 11"
+  },
+  {
+    "freq": 435789,
+    "mode": "FM",
+    "label": "70cm group 12"
+  },
+  {
+    "freq": 436316,
+    "mode": "FM",
+    "label": "70cm dial 13"
+  },
+  {
+    "freq": 436842,
+    "mode": "FM",
+    "label": "70cm chunk 14"
+  },
+  {
+    "freq": 437368,
+    "mode": "FM",
+    "label": "70cm group 15"
+  },
+  {
+    "freq": 437895,
+    "mode": "FM",
+    "label": "70cm dial 16"
+  },
+  {
+    "freq": 438421,
+    "mode": "FM",
+    "label": "70cm chunk 17"
+  },
+  {
+    "freq": 438947,
+    "mode": "FM",
+    "label": "70cm group 18"
+  },
+  {
+    "freq": 439474,
+    "mode": "FM",
+    "label": "70cm dial 19"
+  },
+  {
+    "freq": 440000,
+    "mode": "FM",
+    "label": "70cm chunk 20"
+  },
+  {
+    "freq": 4625,
+    "mode": "USB",
+    "label": "UVB-76"
+  },
+  {
+    "freq": 7074,
+    "mode": "USB",
+    "label": "FT8 RX"
+  },
+  {
+    "freq": 7074,
+    "mode": "USB",
+    "label": "FT8 TX"
+  },
+  {
+    "freq": 14074,
+    "mode": "CW",
+    "label": "FT8"
+  },
+  {
+    "freq": 21074,
+    "mode": "CW",
+    "label": "FT8"
+  },
+  {
+    "freq": 28074,
+    "mode": "CW",
+    "label": "FT8"
+  },
+  {
+    "freq": 100,
+    "mode": "USB",
+    "label": "FM broadcast example"
+  },
+  {
+    "freq": 101,
+    "mode": "USB",
+    "label": "FM broadcast example"
+  },
+  {
+    "freq": 162,
+    "mode": "USB",
+    "label": "Repeater input"
+  },
+  {
+    "freq": 121,
+    "mode": "USB",
+    "label": "Airband emergency"
+  },
+  {
+    "freq": 156,
+    "mode": "USB",
+    "label": "Maritime CH16"
+  },
+  {
+    "freq": 26,
+    "mode": "USB",
+    "label": "Utility marine"
+  },
+  {
+    "freq": 3300,
+    "mode": "USB",
+    "label": "Utility HF"
+  },
+  {
+    "freq": 7300,
+    "mode": "USB",
+    "label": "Utility HF"
+  },
+  {
+    "freq": 144,
+    "mode": "USB",
+    "label": "Service VHF"
+  },
+  {
+    "freq": 1800,
+    "mode": "USB",
+    "label": "160m plan entry 1"
+  },
+  {
+    "freq": 3515,
+    "mode": "LSB",
+    "label": "80m plan entry 2"
+  },
+  {
+    "freq": 7022,
+    "mode": "CW",
+    "label": "40m plan entry 3"
+  },
+  {
+    "freq": 10106,
+    "mode": "FM",
+    "label": "30m plan entry 4"
+  },
+  {
+    "freq": 14052,
+    "mode": "USB",
+    "label": "20m plan entry 5"
+  },
+  {
+    "freq": 18078,
+    "mode": "LSB",
+    "label": "17m plan entry 6"
+  },
+  {
+    "freq": 21100,
+    "mode": "CW",
+    "label": "15m plan entry 7"
+  },
+  {
+    "freq": 24916,
+    "mode": "FM",
+    "label": "12m plan entry 8"
+  },
+  {
+    "freq": 28503,
+    "mode": "USB",
+    "label": "10m plan entry 9"
+  },
+  {
+    "freq": 51332,
+    "mode": "LSB",
+    "label": "6m plan entry 10"
+  },
+  {
+    "freq": 145480,
+    "mode": "CW",
+    "label": "2m plan entry 11"
+  },
+  {
+    "freq": 434070,
+    "mode": "FM",
+    "label": "70cm plan entry 12"
+  },
+  {
+    "freq": 1889,
+    "mode": "USB",
+    "label": "160m plan entry 13"
+  },
+  {
+    "freq": 3692,
+    "mode": "LSB",
+    "label": "80m plan entry 14"
+  },
+  {
+    "freq": 7155,
+    "mode": "CW",
+    "label": "40m plan entry 15"
+  },
+  {
+    "freq": 10128,
+    "mode": "FM",
+    "label": "30m plan entry 16"
+  },
+  {
+    "freq": 14207,
+    "mode": "USB",
+    "label": "20m plan entry 17"
+  },
+  {
+    "freq": 18123,
+    "mode": "LSB",
+    "label": "17m plan entry 18"
+  },
+  {
+    "freq": 21300,
+    "mode": "CW",
+    "label": "15m plan entry 19"
+  },
+  {
+    "freq": 24960,
+    "mode": "FM",
+    "label": "12m plan entry 20"
+  },
+  {
+    "freq": 29258,
+    "mode": "USB",
+    "label": "10m plan entry 21"
+  },
+  {
+    "freq": 53108,
+    "mode": "LSB",
+    "label": "6m plan entry 22"
+  },
+  {
+    "freq": 147256,
+    "mode": "CW",
+    "label": "2m plan entry 23"
+  }
+]

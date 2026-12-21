@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Host activity for Compose UI tests. The Compose test rule launches a
+      ComponentActivity to host setContent(); declaring it here guarantees the
+      test APK ships a launchable host (ui-test-manifest alone is not always
+      merged into the test APK).
+    -->
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+    </application>
+</manifest>

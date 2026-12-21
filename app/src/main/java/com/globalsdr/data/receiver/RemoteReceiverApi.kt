@@ -1,0 +1,212 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.data.receiver
+
+import android.content.Context
+import com.globalsdr.domain.model.Band
+import com.globalsdr.domain.model.SdrProtocol
+import com.globalsdr.domain.model.SdrReceiver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import com.globalsdr.domain.model.ReceiverUrl
+import kotlin.text.RegexOption
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.util.regex.Pattern
+
+interface ReceiverApi {
+    suspend fun kiwi(): List<SdrReceiver>
+    suspend fun receiverBook(): List<SdrReceiver>
+    suspend fun webSdr(): List<SdrReceiver>
+}
+
+data class ParsedUrl(val scheme: String, val host: String, val port: Int)
+
+fun parseUrl(url: String): ParsedUrl {
+    val normalized = url.trim()
+        .replaceFirst("^wss://", "https://")
+        .replaceFirst("^ws://", "http://")
+    val uri = runCatching { URI(normalized) }.getOrNull()
+        ?: return ParsedUrl("http", "localhost", 80)
+    val scheme = uri.scheme?.lowercase() ?: "http"
+    val host = uri.host ?: "localhost"
+    val port = when {
+        uri.port > 0 -> uri.port
+        scheme == "https" -> 443
+        else -> 80
+    }
+    return ParsedUrl(scheme, host, port)
+}
+
+fun bandFromUrl(url: String): Band? = when {
+    Regex("""(160|90|75|60|49|41|31|25|20|17|15|12|10)\d{3}""", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Band.HF
+    else -> null
+}
+
+class RemoteReceiverApi(
+    private val client: OkHttpClient,
+    private val context: Context,
+) : ReceiverApi {
+
+    override suspend fun kiwi(): List<SdrReceiver> =
+        fetchJson("https://rx.linkfanel.net/kiwisdr.json") { body -> parseKiwi(body) }
+
+    override suspend fun receiverBook(): List<SdrReceiver> =
+        fetchJson("https://www.receiverbook.de/api/v1/receivers") { body -> parseReceiverBook(body) }
+
+    override suspend fun webSdr(): List<SdrReceiver> {
+        val direct = fetchText("https://www.websdr.org/") { html -> parseWebSdrPage(html, "https://www.websdr.org") }
+        if (direct.isNotEmpty()) return direct
+        // websdr.org is a frames page; follow the frame and parse its receiver list.
+        val frameUrls = Regex("""(?:src|href)=["']([^"']+\.(?:php|asp|html?)(?:\?[^"']*)?)["']""", RegexOption.IGNORE_CASE)
+            .findAll(fetchTextRaw("https://www.websdr.org/"))
+            .map { it.groupValues[1] }
+            .filter { it.contains("websdr", ignoreCase = true) || it.startsWith("/") }
+            .map { if (it.startsWith("http")) it else "https://www.websdr.org$it" }
+            .distinct()
+            .take(8)
+        val combined = mutableListOf<SdrReceiver>()
+        for (url in frameUrls) {
+            combined += fetchText(url) { html -> parseWebSdrPage(html, url) }
+        }
+        return if (combined.isNotEmpty()) combined.distinctBy { it.urlHash } else SeedData.load(context)
+    }
+
+    private suspend fun fetchJson(url: String, mapper: (String) -> List<SdrReceiver>): List<SdrReceiver> =
+        fetchText(url) { body -> mapper(body) }
+
+    private suspend fun fetchText(url: String, mapper: (String) -> List<SdrReceiver>): List<SdrReceiver> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Mozilla/5.0 (Android) GlobalSDR/1.0")
+                    .get()
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@withContext emptyList<SdrReceiver>()
+                    mapper(response.body?.string().orEmpty())
+                }
+            }.getOrDefault(emptyList())
+        }
+
+    private suspend fun fetchTextRaw(url: String): String = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Android) GlobalSDR/1.0")
+                .get()
+                .build()
+            client.newCall(request).execute().use { it.body?.string().orEmpty() }
+        }.getOrDefault("")
+    }
+
+    private fun parseKiwi(body: String): List<SdrReceiver> {
+        val array = runCatching { JSONArray(body) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val url = item.optString("url").ifEmpty { item.optString("web") }
+                if (url.isEmpty()) continue
+                val sw = item.optString("sw_version").ifEmpty { item.optString("revision") }
+                val protocol = if (sw.contains("Web888", ignoreCase = true)) SdrProtocol.WEB888 else SdrProtocol.KIWI
+                add(toReceiver(item, url, protocol, "kiwi"))
+            }
+        }
+    }
+
+    private fun parseReceiverBook(body: String): List<SdrReceiver> {
+        val root = runCatching { JSONObject(body) }.getOrNull()
+        val array = when {
+            root == null -> runCatching { JSONArray(body) }.getOrNull() ?: return emptyList()
+            root.has("items") -> root.optJSONArray("items") ?: return emptyList()
+            root.has("receivers") -> root.optJSONArray("receivers") ?: return emptyList()
+            else -> JSONArray()
+        }
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                if (item.optString("type").ifEmpty { "openwebrx" }.lowercase() != "openwebrx") continue
+                val url = item.optString("url").ifEmpty { item.optString("web") }
+                if (url.isEmpty()) continue
+                add(toReceiver(item, url, SdrProtocol.OPENWEBRX, "receiverbook"))
+            }
+        }
+    }
+
+    private fun parseWebSdrPage(html: String, baseUrl: String): List<SdrReceiver> {
+        val linkPattern = Pattern.compile(
+            """href=["']([^"']*?)["'][^>]*>(.*?)</a>""",
+            Pattern.CASE_INSENSITIVE or Pattern.DOTALL,
+        )
+        val out = mutableListOf<SdrReceiver>()
+        val matcher = linkPattern.matcher(html)
+        while (matcher.find()) {
+            val href = matcher.group(1) ?: continue
+            if (!href.startsWith("/") && !href.startsWith("http")) continue
+            if (href.contains(".css") || href.contains(".js") || href.contains("favicon")) continue
+            val text = Regex("<[^>]+>").replace(matcher.group(2) ?: "", " ").trim()
+            if (text.isEmpty() || text.length < 3) continue
+            val url = when {
+                href.startsWith("http") -> href
+                href.startsWith("/") -> baseUrl.trimEnd('/') + href
+                else -> null
+            } ?: continue
+            val parsed = parseUrl(url)
+            out += SdrReceiver(
+                id = "websdr-${url.hashCode()}",
+                name = text.take(80),
+                url = url,
+                host = parsed.host,
+                port = parsed.port,
+                protocol = SdrProtocol.WEBSDR,
+                band = Band.HF,
+                source = "websdr",
+            )
+        }
+        return out.distinctBy { it.urlHash }
+    }
+
+    private fun toReceiver(
+        item: JSONObject,
+        url: String,
+        protocol: SdrProtocol,
+        source: String,
+    ): SdrReceiver {
+        val parsed = parseUrl(url)
+        val lat = if (item.has("lat") && !item.isNull("lat")) item.optDouble("lat") else null
+        val lon = if (item.has("lon") && !item.isNull("lon")) item.optDouble("lon") else null
+        val lat2 = if (lat == null && item.has("latitude") && !item.isNull("latitude")) item.optDouble("latitude") else null
+        val lon2 = if (lon == null && item.has("longitude") && !item.isNull("longitude")) item.optDouble("longitude") else null
+        val lat3 = if (lat == null && item.has("loc")) item.optString("loc").substringBefore(',').toDoubleOrNull() else null
+        val lon3 = if (lon == null && item.has("loc")) item.optString("loc").substringAfter(',', "").toDoubleOrNull() else null
+        val sw = item.optString("sw_version").ifEmpty { item.optString("revision") }
+        val band = when (item.optString("band").uppercase()) {
+            "VHF" -> Band.VHF
+            "UHF" -> Band.UHF
+            "FM" -> Band.FM
+            else -> bandFromUrl(url)
+        }
+        return SdrReceiver(
+            id = "${protocol.name.lowercase()}-${ReceiverUrl.hash(url)}",
+            name = item.optString("name").ifEmpty {
+                item.optString("title").ifEmpty { item.optString("station").ifEmpty { url } }
+            },
+            url = url,
+            host = parsed.host,
+            port = parsed.port,
+            protocol = protocol,
+            lat = lat ?: lat2 ?: lat3,
+            lon = lon ?: lon2 ?: lon3,
+            country = item.optString("country").ifEmpty { null },
+            city = item.optString("city").ifEmpty { null },
+            band = band,
+            swVersion = sw.ifEmpty { null },
+            source = source,
+        )
+    }
+}

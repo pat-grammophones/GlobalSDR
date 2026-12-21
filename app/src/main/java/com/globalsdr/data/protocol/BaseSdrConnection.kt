@@ -1,0 +1,243 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.data.protocol
+
+import com.globalsdr.domain.model.ConnectionState
+import com.globalsdr.domain.model.DemodMode
+import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.WaterfallFrame
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+
+/**
+ * Shared WebSocket/state plumbing. Protocol-specific URLs, handshakes and frame
+ * decoders live in subclasses so Web-888 never accidentally uses Kiwi's /ws/kiwi
+ * path and WebSDR never pretends to decode a proprietary binary protocol.
+ */
+abstract class BaseSdrConnection(
+    final override val receiver: SdrReceiver,
+    protected val client: OkHttpClient,
+) : SdrConnection {
+
+    private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
+    override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _audio = MutableSharedFlow<ByteArray>(
+        replay = 0,
+        extraBufferCapacity = 512,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    override val audioStream: Flow<ByteArray> = _audio.asSharedFlow()
+
+    private val _waterfall = MutableSharedFlow<WaterfallFrame>(
+        replay = 0,
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    override val waterfallFrames: Flow<WaterfallFrame> = _waterfall.asSharedFlow()
+
+    private val _currentFrequency = MutableStateFlow(89_100_000L)
+    override val currentFrequency: StateFlow<Long> = _currentFrequency.asStateFlow()
+
+    private val _demodMode = MutableStateFlow(DemodMode.USB)
+    override val demodMode: StateFlow<DemodMode> = _demodMode.asStateFlow()
+
+    private val _audioSampleRate = MutableStateFlow(12_000)
+    override val audioSampleRate: StateFlow<Int> = _audioSampleRate.asStateFlow()
+
+    private var audioSocket: WebSocket? = null
+    private var waterfallSocket: WebSocket? = null
+    private val audioOpened = CompletableDeferred<Unit>()
+    private val waterfallOpened = CompletableDeferred<Unit>()
+    private var ready = CompletableDeferred<Unit>()
+    @Volatile private var closing = false
+    private val timestamp = System.currentTimeMillis()
+
+    protected open val userAgent: String get() = KiwiProtocol.USER_AGENT
+    protected open val usesWaterfall: Boolean get() = true
+    protected open val requiresHandshake: Boolean get() = true
+
+    protected abstract fun audioUrl(ts: Long): String
+    protected abstract fun waterfallUrl(ts: Long): String
+    protected abstract fun sendInitialHandshake()
+    protected abstract fun sendTune(freq: Long, mode: DemodMode, bandwidthHz: Int)
+    protected abstract fun onBinaryFrame(frame: ByteArray, isWaterfall: Boolean)
+    protected abstract fun onTextFrame(text: String)
+
+    /** Called once both sockets are open. Subclasses send protocol-specific text. */
+    protected open fun onSocketsOpen() = Unit
+
+    /** Call once the receiver is actually producing audio/spectrum. */
+    protected fun markReady() {
+        if (!ready.isCompleted) ready.complete(Unit)
+    }
+
+    protected fun failWith(error: Exception) {
+        if (!closing) {
+            _connectionState.value = ConnectionState.ERROR
+            ready.completeExceptionally(error)
+        }
+    }
+
+    private fun request(url: String): Request = Request.Builder()
+        .url(url)
+        .header("User-Agent", userAgent)
+        .build()
+
+    private fun listener(isWaterfall: Boolean) = object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (!isWaterfall) audioOpened.complete(Unit) else waterfallOpened.complete(Unit)
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            onTextFrame(text)
+        }
+
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            onBinaryFrame(bytes.toByteArray(), isWaterfall)
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (!closing) {
+                _connectionState.value = ConnectionState.ERROR
+                ready.completeExceptionally(t)
+            }
+        }
+    }
+
+    override suspend fun connect() {
+        _connectionState.value = ConnectionState.CONNECTING
+        closing = false
+        ready = CompletableDeferred()
+        audioOpened.cancel()
+        waterfallOpened.cancel()
+        val audioOpen = CompletableDeferred<Unit>()
+        val waterOpen = CompletableDeferred<Unit>()
+        // Replace the listener deferreds by using the fields above through a
+        // second pair: the listener closures below reference these locals.
+        val audioListener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { audioOpen.complete(Unit) }
+            override fun onMessage(webSocket: WebSocket, text: String) { onTextFrame(text) }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) { onBinaryFrame(bytes.toByteArray(), false) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (!closing) {
+                    _connectionState.value = ConnectionState.ERROR
+                    ready.completeExceptionally(t)
+                }
+            }
+        }
+        val waterListener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { waterOpen.complete(Unit) }
+            override fun onMessage(webSocket: WebSocket, text: String) { onTextFrame(text) }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) { onBinaryFrame(bytes.toByteArray(), true) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (!closing) {
+                    _connectionState.value = ConnectionState.ERROR
+                    ready.completeExceptionally(t)
+                }
+            }
+        }
+
+        try {
+            audioSocket = client.newWebSocket(request(audioUrl(timestamp)), audioListener)
+            if (usesWaterfall) {
+                waterfallSocket = client.newWebSocket(request(waterfallUrl(timestamp)), waterListener)
+            }
+
+            withTimeout(10_000) {
+                audioOpen.await()
+                if (usesWaterfall) waterOpen.await()
+            }
+
+            onSocketsOpen()
+            if (requiresHandshake) sendInitialHandshake()
+
+            withTimeout(5_000) { ready.await() }
+            _connectionState.value = ConnectionState.STREAMING
+        } catch (e: Exception) {
+            if (!closing) {
+                _connectionState.value = ConnectionState.ERROR
+                ready.completeExceptionally(e)
+            }
+            closeSockets()
+            throw e
+        }
+    }
+
+    override suspend fun disconnect() {
+        closing = true
+        closeSockets()
+        _connectionState.value = ConnectionState.DISCONNECTED
+    }
+
+    override suspend fun tune(frequencyHz: Long, mode: DemodMode) {
+        check(_connectionState.value == ConnectionState.STREAMING) { "Not streaming" }
+        _currentFrequency.value = frequencyHz
+        _demodMode.value = mode
+        sendTune(frequencyHz, mode, tuneBandwidth(mode))
+    }
+
+    protected open fun tuneBandwidth(mode: DemodMode): Int = when (mode) {
+        DemodMode.NFM -> 12_500
+        else -> 3_000
+    }
+
+    override suspend fun setBandwidth(hz: Int) {
+        check(_connectionState.value == ConnectionState.STREAMING) { "Not streaming" }
+        sendTune(_currentFrequency.value, _demodMode.value, hz)
+    }
+
+    override suspend fun setVolume(percent: Int) {
+        // Volume is applied by the audio/ExoPlayer layer; protocol has no volume.
+    }
+
+    private fun closeSockets() {
+        audioSocket?.close(1000, "disconnect")
+        waterfallSocket?.close(1000, "disconnect")
+        audioSocket = null
+        waterfallSocket = null
+    }
+
+    protected fun emitAudio(bytes: ByteArray) {
+        _audio.tryEmit(bytes)
+    }
+
+    protected fun emitWaterfall(frame: WaterfallFrame) {
+        _waterfall.tryEmit(frame)
+    }
+
+    protected fun audioSocketOrNull(): WebSocket? = audioSocket
+    protected fun waterfallSocketOrNull(): WebSocket? = waterfallSocket
+    protected fun setCurrentFrequency(value: Long) {
+        _currentFrequency.value = value
+    }
+
+    protected fun setDemodMode(mode: DemodMode) {
+        _demodMode.value = mode
+    }
+
+    protected fun updateAudioSampleRate(rate: Int) {
+        if (rate > 0) _audioSampleRate.value = rate
+    }
+}

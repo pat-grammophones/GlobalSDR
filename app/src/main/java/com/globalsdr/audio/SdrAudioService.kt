@@ -1,0 +1,267 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.audio
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.media.AudioManager
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.media3.session.MediaSession
+import android.app.PendingIntent
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import androidx.media3.session.MediaSessionService
+import com.globalsdr.ServiceLocator
+
+class SdrAudioService : MediaSessionService() {
+    private val playback get() = ServiceLocator.playbackEngine
+    private val buffer get() = ServiceLocator.audioBuffer
+    private var audioTrack: AudioTrack? = null
+    private var playing = false
+    private var readerJob: Job? = null
+    private var audioManager: AudioManager? = null
+    private var focusRequested = false
+
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseForFocus()
+            AudioManager.AUDIOFOCUS_GAIN,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit
+        }
+    }
+
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) = pauseForFocus()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PLAY -> {
+                val connection = playback.activeConnection.value
+                if (connection != null) {
+                    ensureAudio()
+                    val notification = buildNotification(connection)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ServiceCompat.startForeground(
+                            this,
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
+                }
+            }
+
+            ACTION_STOP -> {
+                audioTrack?.pause()
+                audioTrack?.stop()
+                audioTrack?.release()
+                audioTrack = null
+                playing = false
+                readerJob?.cancel()
+                readerJob = null
+                scope.launch { playback.stopInternal() }
+                abandonFocus()
+                stopSelf()
+            }
+            ACTION_PAUSE -> {
+                audioTrack?.pause()
+                playing = false
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun ensureAudio() {
+        val track = audioTrack ?: run {
+            val created = try {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .build(),
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(AudioRates.OUTPUT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                    )
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(64 * 1024)
+                    .build()
+            } catch (e: Exception) {
+                Log.e("Audio", "AudioTrack create failed", e)
+                null
+            }
+            audioTrack = created
+            created
+        } ?: return
+
+        if (!playing) {
+            track.play()
+            playing = true
+            requestFocus()
+        }
+        if (readerJob?.isActive != true) {
+            readerJob = scope.launch {
+                while (isActive) {
+                    val current = audioTrack ?: break
+                    if (!playing) {
+                        delay(50)
+                        continue
+                    }
+                    val chunk = buffer.read(1000) ?: continue
+                    var offset = 0
+                    while (offset < chunk.size) {
+                        val written = current.write(chunk, offset, chunk.size - offset)
+                        if (written > 0) offset += written
+                        else if (written == AudioTrack.ERROR_INVALID_OPERATION) break
+                        else delay(10)
+                    }
+                }
+            }
+        }
+        Log.d("Audio", "track playing=${track.playState} plays=$playing")
+    }
+
+    private fun requestFocus() {
+        if (focusRequested) return
+        audioManager = getSystemService(AudioManager::class.java)
+        val result = audioManager?.requestAudioFocus(
+            focusListener,
+            AudioManager.STREAM_MUSIC,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+        )
+        focusRequested = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (!focusRequested) Log.w("Audio", "audio focus request not granted")
+    }
+
+    private fun abandonFocus() {
+        if (focusRequested) {
+            audioManager?.abandonAudioFocus(focusListener)
+            focusRequested = false
+        }
+    }
+
+    private fun pauseForFocus() {
+        if (playing) {
+            audioTrack?.pause()
+            playing = false
+            Log.d("Audio", "paused for audio focus")
+        }
+    }
+
+    private fun applyVolume(chunk: ByteArray, volume: Float) {
+        var i = 0
+        while (i + 1 < chunk.size) {
+            val sample = (chunk[i].toInt() and 0xff) or (chunk[i + 1].toInt() shl 8)
+            val scaled = (sample * volume).toInt().coerceIn(-32768, 32767)
+            chunk[i] = scaled.toByte()
+            chunk[i + 1] = (scaled shr 8).toByte()
+            i += 2
+        }
+    }
+
+    private fun buildNotification(connection: com.globalsdr.data.protocol.SdrConnection): Notification {
+        val freq = connection.currentFrequency.value
+        val mode = connection.demodMode.value.name
+        val text = buildString {
+            append(connection.receiver.displayLocation)
+            append(" · ")
+            append(freq / 1_000_000.0).append(" MHz ")
+            append(mode)
+        }
+        val pauseIntent = Intent(this, SdrAudioService::class.java).setAction(ACTION_PAUSE)
+        val stopIntent = Intent(this, SdrAudioService::class.java).setAction(ACTION_STOP)
+        val openIntent = packageManager.getLaunchIntentForPackage(packageName)
+            ?.let { Intent(it).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(connection.receiver.name)
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openIntent?.let {
+                android.app.PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+            })
+            .addAction(
+                0,
+                if (playing) "Pause" else "Play",
+                android.app.PendingIntent.getActivity(
+                    this, 1, pauseIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+            .addAction(
+                0,
+                "Stop",
+                android.app.PendingIntent.getActivity(
+                    this, 2, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+            .build()
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "SDR audio", NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(becomingNoisyReceiver) }
+        abandonFocus()
+        readerJob?.cancel()
+        audioTrack?.release()
+        audioTrack = null
+        playing = false
+        super.onDestroy()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!playing) stopSelf()
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    companion object {
+        const val ACTION_PLAY = "com.globalsdr.PLAY"
+        const val ACTION_PAUSE = "com.globalsdr.PAUSE"
+        const val ACTION_STOP = "com.globalsdr.STOP"
+        private const val CHANNEL_ID = "sdr_audio"
+        private const val NOTIFICATION_ID = 1001
+    }
+}

@@ -1,0 +1,575 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.ui.map
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.location.Location
+import android.location.LocationManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.util.Log
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.globalsdr.ServiceLocator
+import kotlinx.coroutines.launch
+import com.globalsdr.data.receiver.ShareLinkParser
+import com.globalsdr.domain.model.Band
+import com.globalsdr.domain.model.ReceiverFilter
+import com.globalsdr.domain.model.SdrProtocol
+import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.ui.map.MapViewModel
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
+import org.maplibre.android.style.sources.GeoJsonSource
+import kotlin.math.atan2
+import kotlin.math.pow
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
+    val viewModel = remember {
+        MapViewModel(ServiceLocator.discoverReceivers, ServiceLocator.receiverRepository)
+    }
+    val receivers by viewModel.filtered.collectAsStateWithLifecycle()
+    val filters by viewModel.filters.collectAsStateWithLifecycle()
+    val favorites by ServiceLocator.receiverRepository.favorites.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showList by remember { mutableStateOf(false) }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var hasLocation by remember { mutableStateOf(false) }
+    var showAddReceiver by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<SdrReceiver?>(null) }
+    var newProtocol by remember { mutableStateOf(SdrProtocol.OPENWEBRX) }
+    val scope = rememberCoroutineScope()
+    var location by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    val mapView = remember { MapView(context) }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var styleReady by remember { mutableStateOf(false) }
+    var listenerAttached by remember { mutableStateOf(false) }
+    var currentReceivers by remember { mutableStateOf<List<SdrReceiver>>(emptyList()) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasLocation = granted
+        if (granted) location = lastKnownLocation(context)
+    }
+
+    DisposableEffect(Unit) {
+        mapView.onCreate(null)
+        mapView.onStart()
+        mapView.onResume()
+        mapView.getMapAsync { libMap ->
+            map = libMap
+            libMap.setStyle(Style.Builder().fromUri(STYLE_URL)) {
+                styleReady = true
+            }
+        }
+        onDispose {
+            mapView.onPause()
+            mapView.onStop()
+            mapView.onDestroy()
+        }
+    }
+
+    LaunchedEffect(receivers) {
+        currentReceivers = receivers
+    }
+
+    LaunchedEffect(receivers, map, styleReady) {
+        if (styleReady) {
+            map?.style?.let { style -> renderReceivers(style, map, receivers, onOpenReceiver) }
+            val currentMap = map
+            if (currentMap != null) {
+                currentMap.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(currentMap.cameraPosition),
+                    1,
+                )
+                currentMap.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(20.0, 10.0), 2.0), 500)
+            }
+        }
+    }
+
+    LaunchedEffect(map, styleReady) {
+        val currentMap = map
+        if (styleReady && currentMap != null && !listenerAttached) {
+            listenerAttached = true
+            currentMap.addOnMapClickListener { latLng ->
+                val tap = queryTap(currentMap, latLng, currentReceivers) ?: return@addOnMapClickListener false
+                Log.d("MapTap", "tap=$latLng cluster=${tap.cluster} receiver=${tap.receiver?.name}")
+                if (tap.cluster) {
+                    val zoom = maxOf(currentMap.cameraPosition.zoom.toDouble() + 1.0, 2.0)
+                    currentMap.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, zoom), 300)
+                } else {
+                    tap.receiver?.let(onOpenReceiver)
+                }
+                true
+            }
+        }
+    }
+
+    val visible = remember(receivers, location, hasLocation, favorites, favoritesOnly) {
+        val sorted = if (hasLocation && location != null) {
+            receivers.sortedBy { distanceMeters(location!!.first, location!!.second, it.lat, it.lon) }
+        } else {
+            receivers.sortedBy { it.name.lowercase() }
+        }
+        if (favoritesOnly) sorted.filter { it.urlHash in favorites } else sorted
+    }
+
+    Scaffold(topBar = { TopAppBar(title = { Text("GlobalSDR") }) }) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            FilterBar(
+                selected = filters,
+                onToggleProtocol = viewModel::toggleProtocol,
+                onBand = viewModel::setBand,
+                onOnlineOnly = viewModel::setOnlineOnly,
+            )
+            Box(Modifier.weight(1f)) {
+                if (showList) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+                        items(visible, key = { it.urlHash }) { receiver ->
+                            ReceiverTile(
+                                receiver = receiver,
+                                onOpenReceiver = onOpenReceiver,
+                                isFavorite = receiver.urlHash in favorites,
+                                onToggleFavorite = { scope.launch { ServiceLocator.receiverRepository.toggleFavorite(receiver.urlHash) } },
+                                onDelete = { deleteTarget = it },
+                            )
+                        }
+                    }
+                } else {
+                    AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MenuButton(
+                    text = if (showList) "Map" else "List",
+                    onClick = { showList = !showList },
+                    modifier = Modifier.weight(1f),
+                )
+                MenuButton(
+                    text = if (hasLocation) "Near Me ✓" else "Near Me",
+                    onClick = {
+                        if (hasLocation) {
+                            hasLocation = false
+                            location = null
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                MenuButton("Refresh", onClick = { viewModel.refresh() }, modifier = Modifier.weight(1f))
+                MenuButton("Add", onClick = { showAddReceiver = true }, modifier = Modifier.weight(1f))
+                MenuButton(
+                    text = if (favoritesOnly) "All" else "Favorites",
+                    onClick = { favoritesOnly = !favoritesOnly },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                "${visible.size} receivers · seed/live cache · 24h TTL",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
+
+    if (showAddReceiver) {
+        var name by remember { mutableStateOf("") }
+        var host by remember { mutableStateOf("") }
+        var port by remember { mutableStateOf("8073") }
+        var link by remember { mutableStateOf("") }
+        val parsedLink = runCatching {
+            val raw = link.trim()
+            val withScheme = if (raw.startsWith("#")) {
+                val h = host.trim().ifEmpty { "localhost" }
+                val p = port.trim().ifEmpty { "80" }
+                "http://$h:$p/$raw"
+            } else raw
+            ShareLinkParser.parse(withScheme)
+        }.getOrNull()
+        val resolvedHost = parsedLink?.host ?: host.trim()
+        val resolvedPort = parsedLink?.port ?: port.trim().toIntOrNull()
+        val canAdd = resolvedHost.isNotEmpty() && resolvedPort != null
+        AlertDialog(
+            onDismissRequest = { showAddReceiver = false },
+            title = { Text("Add receiver") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name (optional)") })
+                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host") })
+                    OutlinedTextField(value = port, onValueChange = { port = it }, label = { Text("Port") })
+                    OutlinedTextField(value = link, onValueChange = { link = it }, label = { Text("Share link (optional)") })
+                    Text("Protocol", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SdrProtocol.entries.forEach { p ->
+                            TextButton(onClick = { newProtocol = p }) { Text(p.name) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val p = resolvedPort
+                        if (canAdd && p != null) {
+                            scope.launch {
+                                ServiceLocator.receiverRepository.addUserReceiver(
+                                    name = name.trim(),
+                                    host = resolvedHost,
+                                    port = p,
+                                    protocol = parsedLink?.protocol ?: newProtocol,
+                                    frequencyHz = parsedLink?.frequencyHz,
+                                    mode = parsedLink?.mode,
+                                )
+                            }
+                        }
+                        showAddReceiver = false
+                    },
+                    enabled = canAdd,
+                ) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { showAddReceiver = false }) { Text("Cancel") } },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Remove receiver?") },
+            text = { Text("${target.name} will be removed from your list.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val hash = target.urlHash
+                    deleteTarget = null
+                    scope.launch { ServiceLocator.receiverRepository.removeUserReceiver(hash) }
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun FilterBar(
+    selected: ReceiverFilter,
+    onToggleProtocol: (SdrProtocol) -> Unit,
+    onBand: (Band?) -> Unit,
+    onOnlineOnly: (Boolean) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text("Filters", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SdrProtocol.entries.forEach { protocol ->
+                FilterChip(
+                    selected = protocol in selected.protocols,
+                    onClick = { onToggleProtocol(protocol) },
+                    label = { Text(protocol.name) },
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Band.entries.forEach { band ->
+                FilterChip(
+                    selected = selected.band == band,
+                    onClick = { onBand(if (selected.band == band) null else band) },
+                    label = { Text(band.name) },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(
+                selected = selected.onlineOnly,
+                onClick = { onOnlineOnly(!selected.onlineOnly) },
+                label = { Text("Online only") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ReceiverTile(
+    receiver: SdrReceiver,
+    onOpenReceiver: (SdrReceiver) -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onDelete: (SdrReceiver) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(receiver.name, style = MaterialTheme.typography.titleSmall)
+            Text(
+                "${receiver.protocol} · ${receiver.displayLocation} · ${receiver.band ?: "-"}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(if (receiver.online) "Online" else "Offline / unknown", style = MaterialTheme.typography.labelSmall)
+            Row(
+                Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(onClick = { onOpenReceiver(receiver) }, modifier = Modifier.weight(1f)) { Text("Connect") }
+                TextButton(onClick = onToggleFavorite) { Text(if (isFavorite) "★" else "☆") }
+            }
+            if (receiver.source == "user") {
+                TextButton(onClick = { onDelete(receiver) }, modifier = Modifier.padding(top = 2.dp)) { Text("Remove") }
+            }
+        }
+    }
+}
+
+private fun renderReceivers(
+    style: Style?,
+    map: MapLibreMap?,
+    receivers: List<SdrReceiver>,
+    onOpenReceiver: (SdrReceiver) -> Unit,
+) {
+    if (style == null) return
+    val valid = receivers.filter { it.lat != null && it.lon != null }
+    Log.d("MapTap", "render receivers=${receivers.size} valid=${valid.size} myServer=${valid.any { it.name == "My server" }}")
+    if (valid.isEmpty()) return
+    val features = valid.map { receiver ->
+        Feature.fromGeometry(
+            Point.fromLngLat(receiver.lon!!, receiver.lat!!),
+            com.google.gson.JsonObject().apply {
+                addProperty("id", receiver.id)
+                addProperty("protocol", receiver.protocol.name)
+                addProperty("name", receiver.name)
+            },
+        )
+    }
+    val geoJson = FeatureCollection.fromFeatures(features)
+    val options = GeoJsonOptions().withCluster(true).withClusterRadius(50).withClusterMaxZoom(14)
+    val existing = style.getSource("receivers") as? GeoJsonSource
+    if (existing != null) {
+        runCatching { existing.setGeoJson(geoJson) }
+    } else {
+        style.addSource(GeoJsonSource("receivers", geoJson, options))
+    }
+    if (style.getLayer("clusters") == null) {
+        style.addLayer(
+            CircleLayer("clusters", "receivers").withProperties(
+                PropertyFactory.circleColor("#1B6B93"),
+                PropertyFactory.circleRadius(18f),
+            ).withFilter(Expression.has("cluster")),
+        )
+    }
+    listOf(
+        "KIWI" to "#1B6B93",
+        "OPENWEBRX" to "#2E7D6B",
+        "WEBSDR" to "#D97A1E",
+        "WEB888" to "#7B4FB5",
+        "FMDX" to "#B23A3A",
+    ).forEach { (protocol, color) ->
+        if (style.getLayer("points-$protocol") == null) {
+            style.addLayer(
+                CircleLayer("points-$protocol", "receivers").withProperties(
+                    PropertyFactory.circleColor(color),
+                    PropertyFactory.circleRadius(16f),
+                ).withFilter(
+                    Expression.all(
+                        Expression.has("cluster"),
+                        Expression.eq(Expression.get("protocol"), protocol),
+                    ),
+                ),
+            )
+        }
+        if (style.getLayer("dots-$protocol") == null) {
+            style.addLayer(
+                CircleLayer("dots-$protocol", "receivers").withProperties(
+                    PropertyFactory.circleColor(color),
+                    PropertyFactory.circleRadius(8f),
+                ).withFilter(
+                    Expression.all(
+                        Expression.not(Expression.has("cluster")),
+                        Expression.eq(Expression.get("protocol"), protocol),
+                    ),
+                ),
+            )
+        }
+        if (style.getLayer("hits-$protocol") == null) {
+            style.addLayer(
+                CircleLayer("hits-$protocol", "receivers").withProperties(
+                    PropertyFactory.circleColor(android.graphics.Color.BLACK),
+                    PropertyFactory.circleRadius(26f),
+                    PropertyFactory.circleOpacity(0f),
+                ).withFilter(
+                    Expression.all(
+                        Expression.not(Expression.has("cluster")),
+                        Expression.eq(Expression.get("protocol"), protocol),
+                    ),
+                ),
+            )
+        }
+    }
+    if (style.getLayer("cluster-hits") == null) {
+        style.addLayer(
+            CircleLayer("cluster-hits", "receivers").withProperties(
+                PropertyFactory.circleColor(android.graphics.Color.BLACK),
+                PropertyFactory.circleRadius(30f),
+                PropertyFactory.circleOpacity(0f),
+            ).withFilter(Expression.has("cluster")),
+        )
+    }
+    if (style.getLayer("cluster-counts") == null) {
+        style.addLayer(
+            SymbolLayer("cluster-counts", "receivers").withProperties(
+                PropertyFactory.textField(Expression.get("point_count")),
+                PropertyFactory.textSize(12f),
+                PropertyFactory.textColor(android.graphics.Color.WHITE),
+            ).withFilter(Expression.has("cluster")),
+        )
+    }
+    if (style.getLayer("receivers-all") == null) {
+        style.addLayer(
+            CircleLayer("receivers-all", "receivers").withProperties(
+                PropertyFactory.circleColor("#1B6B93"),
+                PropertyFactory.circleRadius(8f),
+                PropertyFactory.circleOpacity(0.9f),
+            ),
+        )
+    }
+    val rawOptions = GeoJsonOptions()
+    val existingRaw = style.getSource("receivers-raw") as? GeoJsonSource
+    if (existingRaw != null) {
+        runCatching { existingRaw.setGeoJson(geoJson) }
+    } else {
+        style.addSource(GeoJsonSource("receivers-raw", geoJson, rawOptions))
+    }
+    if (style.getLayer("receivers-raw-all") == null) {
+        style.addLayer(
+            CircleLayer("receivers-raw-all", "receivers-raw").withProperties(
+                PropertyFactory.circleColor("#1B6B93"),
+                PropertyFactory.circleRadius(7f),
+                PropertyFactory.circleOpacity(0.9f),
+            ),
+        )
+    }
+}
+
+private val RECEIVER_LAYERS = listOf(
+    "points-KIWI", "points-OPENWEBRX", "points-WEBSDR", "points-WEB888", "points-FMDX",
+    "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
+    "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
+    "cluster-hits",
+    "receivers-raw-all",
+)
+
+/**
+ * v13 has no per-layer click listeners, so taps are resolved by querying the
+ * rendered point layers at the tapped position. A cluster zooms in; an
+ * individual receiver opens it.
+ */
+private data class MapTap(val receiver: SdrReceiver?, val cluster: Boolean)
+
+private fun queryTap(
+    map: MapLibreMap?,
+    point: LatLng,
+    receivers: List<SdrReceiver>,
+): MapTap? {
+    if (map == null) return null
+    val screen = map.projection.toScreenLocation(point)
+    val features = RECEIVER_LAYERS.flatMap { layer ->
+        runCatching { map.queryRenderedFeatures(screen, layer) }.getOrDefault(emptyList())
+    }
+    if (features.isEmpty()) {
+        Log.d("MapTap", "no features at $point")
+        return null
+    }
+    val isCluster = features.any { it.getProperty("cluster")?.asBoolean == true }
+    val id = features.firstNotNullOfOrNull { it.getStringProperty("id") }
+    Log.d("MapTap", "features=${features.size} cluster=$isCluster id=$id")
+    if (isCluster) return MapTap(null, true)
+    val receiver = receivers.firstOrNull { it.id == id } ?: return null
+    return MapTap(receiver, false)
+}
+
+private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double?, lon2: Double?): Double {
+    if (lat2 == null || lon2 == null) return Double.MAX_VALUE
+    val r = 6371000.0
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val a = sin(dLat / 2).pow(2) +
+        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+    return 2 * r * atan2(sqrt(a), sqrt(1 - a))
+}
+
+@SuppressLint("MissingPermission")
+private fun lastKnownLocation(context: Context): Pair<Double, Double>? {
+    val manager = context.getSystemService(LocationManager::class.java) ?: return null
+    val provider = manager.getProviders(true).firstOrNull() ?: return null
+    val location: Location? = runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+    return location?.let { it.latitude to it.longitude }
+}
