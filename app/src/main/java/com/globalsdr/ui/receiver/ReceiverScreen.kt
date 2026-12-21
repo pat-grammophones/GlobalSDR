@@ -98,27 +98,36 @@ fun ReceiverScreen(
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxWidth().weight(1f)) {
-                            WaterfallCanvas(
-                                rows = viewModel.waterfallRows.toList(),
-                                latest = viewModel.waterfallRows.firstOrNull(),
-                                centerHz = viewModel.centerHz,
-                                spanHz = viewModel.spanHz,
-                                onTune = { viewModel.tune(it, viewModel.mode) },
-                                onPan = { viewModel.panTo(it) },
-                                onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
-                                onCenterStrongest = {
-                                    viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
-                                },
-                                frequencyHz = viewModel.frequency,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        FrequencyRuler(
+                        SpectrumCanvas(
+                            bins = viewModel.waterfallRows.firstOrNull(),
                             centerHz = viewModel.centerHz,
                             spanHz = viewModel.spanHz,
-                            modifier = Modifier.fillMaxWidth().height(32.dp),
+                            frequencyHz = viewModel.frequency,
+                            modifier = Modifier.fillMaxWidth().height(160.dp),
                         )
+                        Column(Modifier.fillMaxWidth().weight(1f)) {
+                            Box(Modifier.fillMaxWidth().weight(1f)) {
+                                WaterfallCanvas(
+                                    rows = viewModel.waterfallRows.toList(),
+                                    centerHz = viewModel.centerHz,
+                                    spanHz = viewModel.spanHz,
+                                    onTune = { viewModel.tune(it, viewModel.mode) },
+                                    onPan = { viewModel.panTo(it) },
+                                    onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
+                                    onCenterStrongest = {
+                                        viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
+                                    },
+                                    frequencyHz = viewModel.frequency,
+                                    filterBandwidthHz = filterBandwidthHz(viewModel.mode),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            FrequencyRuler(
+                                centerHz = viewModel.centerHz,
+                                spanHz = viewModel.spanHz,
+                                modifier = Modifier.fillMaxWidth().height(32.dp),
+                            )
+                        }
                     }
                 }
                 WaterfallLegend(
@@ -349,4 +358,10 @@ private fun WebSdrView(url: String) {
         },
         modifier = Modifier.fillMaxSize(),
     )
+}
+
+private fun filterBandwidthHz(mode: DemodMode): Int = when (mode) {
+    DemodMode.WFM, DemodMode.FM -> 200_000
+    DemodMode.NFM -> 12_500
+    else -> 3_000
 }

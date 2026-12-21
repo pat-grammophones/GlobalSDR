@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,7 +47,6 @@ import kotlin.math.roundToInt
 @Composable
 fun WaterfallCanvas(
     rows: List<ByteArray>,
-    latest: ByteArray?,
     centerHz: Long,
     spanHz: Long,
     onTune: (Long) -> Unit,
@@ -53,9 +54,10 @@ fun WaterfallCanvas(
     onZoom: (Float, Long) -> Unit,
     onCenterStrongest: () -> Unit,
     frequencyHz: Long,
+    filterBandwidthHz: Int = 0,
     modifier: Modifier = Modifier,
 ) {
-    val bitmap = remember(rows, latest) { buildWaterfallBitmap(rows) }
+    val bitmap = remember(rows) { buildWaterfallBitmap(rows) }
     var widthPx by remember { mutableIntStateOf(0) }
 
     Box(modifier = modifier) {
@@ -66,7 +68,7 @@ fun WaterfallCanvas(
                         .weight(1f)
                         .fillMaxSize()
                         .onSizeChanged { widthPx = it.width }
-                        .pointerInput(rows, latest, centerHz, spanHz, widthPx) {
+                        .pointerInput(rows, centerHz, spanHz, widthPx) {
                             detectDragGestures { change, _ ->
                                 change.consume()
                                 val dx = change.position.x - change.previousPosition.x
@@ -94,21 +96,7 @@ fun WaterfallCanvas(
                     bitmap?.let {
                         drawImage(image = it.asImageBitmap(), dstSize = IntSize(w.roundToInt(), h.roundToInt()))
                     }
-                    val bins = latest ?: return@Canvas
-                    val n = bins.size
-                    if (n > 1) {
-                        val step = (n - 1) / 512f
-                        var prevX = 0f
-                        var prevY = h * (1f - bins[0].toInt() / 255f)
-                        for (i in 1..512) {
-                            val idx = (i * step).toInt().coerceIn(0, n - 1)
-                            val x = w * i / 512f
-                            val y = h * (1f - bins[idx].toInt() / 255f)
-                            drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.2f)
-                            prevX = x
-                            prevY = y
-                        }
-                    }
+                    drawTuningOverlay(centerHz, spanHz, frequencyHz, filterBandwidthHz)
                     drawLine(Color(0x66FFFFFF), Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1f)
                     drawLine(Color(0x66FFFFFF), Offset(w - 1f, 0f), Offset(w - 1f, h), strokeWidth = 1f)
                 }
@@ -228,4 +216,33 @@ fun WaterfallLegend(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+private fun DrawScope.drawTuningOverlay(
+    centerHz: Long,
+    spanHz: Long,
+    frequencyHz: Long,
+    filterBandwidthHz: Int,
+) {
+    if (spanHz <= 0 || filterBandwidthHz <= 0) return
+    val left = centerHz - spanHz / 2
+    val w = size.width
+    val h = size.height
+    val half = filterBandwidthHz / 2f
+    val x1 = ((frequencyHz - half - left) * w / spanHz).toFloat().coerceIn(0f, w)
+    val x2 = ((frequencyHz + half - left) * w / spanHz).toFloat().coerceIn(0f, w)
+    if (x2 > x1) {
+        drawRect(Color(0x33FFD34A), topLeft = Offset(x1, 0f), size = Size(x2 - x1, h))
+    }
+    drawLine(Color(0xFFFFD34A), Offset(x1, 0f), Offset(x1, h), strokeWidth = 2f)
+    drawLine(Color(0xFFFFD34A), Offset(x2, 0f), Offset(x2, h), strokeWidth = 2f)
+    val xT = ((frequencyHz - left) * w / spanHz).toFloat().coerceIn(0f, w)
+    drawLine(Color(0xFFFFD34A), Offset(xT, 0f), Offset(xT, h), strokeWidth = 2f)
+    val triangle = Path().apply {
+        moveTo(xT - 7f, 0f)
+        lineTo(xT + 7f, 0f)
+        lineTo(xT, 8f)
+        close()
+    }
+    drawPath(triangle, Color(0xFFFFD34A))
 }
