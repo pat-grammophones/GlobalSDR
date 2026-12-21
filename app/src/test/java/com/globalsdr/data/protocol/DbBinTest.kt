@@ -8,9 +8,9 @@ class DbBinTest {
     @Test
     fun mapsDbRangeToByte() {
         assertEquals(255, OpenWebRxProtocol.dbToBin(0f))
-        assertEquals(0, OpenWebRxProtocol.dbToBin(-120f))
-        assertEquals(128, OpenWebRxProtocol.dbToBin(-75f))
-        assertEquals(255, OpenWebRxProtocol.dbToBin(-30f))
+        assertEquals(0, OpenWebRxProtocol.dbToBin(-70f))
+        assertEquals(128, OpenWebRxProtocol.dbToBin(-52.5f))
+        assertEquals(255, OpenWebRxProtocol.dbToBin(-35f))
     }
 
     @Test
@@ -25,9 +25,9 @@ class DbBinTest {
         // the waterfall colours rather than all landing on one cyan value.
         val dark = OpenWebRxProtocol.dbToBin(-68f)
         val bright = OpenWebRxProtocol.dbToBin(-36f)
-        assertTrue("dark too bright: $dark", dark < 200)
+        assertTrue("dark too bright: $dark", dark < 100)
         assertTrue("bright not bright enough: $bright", bright > 200)
-        assertTrue("no contrast: $dark..$bright", bright - dark > 40)
+        assertTrue("no contrast: $dark..$bright", bright - dark > 100)
     }
 
     @Test

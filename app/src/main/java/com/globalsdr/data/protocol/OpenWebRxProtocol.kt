@@ -271,9 +271,9 @@ object OpenWebRxProtocol {
         return out
     }
 
-    /** Waterfall dB window: -120 dB at the bottom, -30 dB at the bright top. */
-    internal const val WATERFALL_DB_MIN = -120f
-    internal const val WATERFALL_DB_MAX = -30f
+    /** Waterfall dB window: -70 dB at the bottom, -35 dB at the bright top. */
+    internal const val WATERFALL_DB_MIN = -70f
+    internal const val WATERFALL_DB_MAX = -35f
 
     /** Map signed dB to a waterfall byte (0 = [WATERFALL_DB_MIN], 255 = [WATERFALL_DB_MAX]). */
     internal fun dbToBin(db: Float): Int {
