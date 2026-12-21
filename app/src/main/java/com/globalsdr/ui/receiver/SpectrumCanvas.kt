@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import kotlin.math.log10
 import kotlin.math.roundToInt
@@ -40,12 +42,16 @@ fun SpectrumCanvas(
     modifier: Modifier = Modifier,
 ) {
     var heightPx by remember { mutableIntStateOf(0) }
+    var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val leftHz = centerHz - spanHz / 2
     val yFrac = { db: Float -> (-db / 120f).coerceIn(0f, 1f) }
 
     Box(modifier = modifier) {
-        Canvas(Modifier.fillMaxSize().onSizeChanged { heightPx = it.height }) {
+        Canvas(Modifier.fillMaxSize().onSizeChanged {
+                widthPx = it.width
+                heightPx = it.height
+            }) {
             val w = size.width
             val h = size.height
             drawRect(Color(0xFF0B0E13))
@@ -53,6 +59,11 @@ fun SpectrumCanvas(
             for (db in -120..0 step 20) {
                 val y = h * yFrac(db.toFloat())
                 drawLine(Color(0x22FFFFFF), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+            }
+
+            for (db in -120..0 step 20) {
+                val y = h * yFrac(db.toFloat())
+                drawLine(Color(0xAAFFFFFF), Offset(w - 12f, y), Offset(w, y), strokeWidth = 1f)
             }
 
             bins?.let { data ->
@@ -83,15 +94,23 @@ fun SpectrumCanvas(
             }
         }
 
+        val labelW = with(density) { 40.dp.toPx() }
+        val labelPad = with(density) { 4.dp.toPx() }
         for (db in -120..0 step 20) {
             val y = heightPx * yFrac(db.toFloat())
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(2, (y - 7f).roundToInt()) }
+                    .offset { IntOffset((widthPx - labelW - labelPad).roundToInt(), (y - 7f).roundToInt()) }
+                    .width(40.dp)
                     .background(Color(0x99000000))
                     .padding(horizontal = 2.dp),
             ) {
-                Text(text = "$db", color = Color.White.copy(alpha = 0.65f), fontSize = 7.sp)
+                Text(
+                    text = "$db",
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 7.sp,
+                    textAlign = TextAlign.End,
+                )
             }
         }
     }
