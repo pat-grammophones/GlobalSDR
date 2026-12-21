@@ -5,25 +5,41 @@ package com.globalsdr.ui.receiver
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.globalsdr.domain.model.DemodMode
 import kotlin.math.max
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -36,65 +52,113 @@ fun WaterfallCanvas(
     onPan: (Long) -> Unit,
     onZoom: (Float, Long) -> Unit,
     onCenterStrongest: () -> Unit,
+    times: List<Long>,
+    frequencyHz: Long,
     modifier: Modifier = Modifier,
 ) {
     val bitmap = remember(rows, latest) { buildWaterfallBitmap(rows) }
     var widthPx by remember { mutableIntStateOf(0) }
-    // Map pixels to Hz using the real canvas width, not a hardcoded 300px.
-    fun hzPerPx(): Float = SpectrumMapping.hzPerPx(spanHz, widthPx)
-    fun freqAt(x: Float): Long = SpectrumMapping.freqAt(centerHz, spanHz, widthPx, x)
 
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .onSizeChanged { widthPx = it.width }
-            .pointerInput(rows, latest, centerHz, spanHz, widthPx) {
-                detectDragGestures { change, _ ->
-                    change.consume()
-                    val dx = change.position.x - change.previousPosition.x
-                    onPan((centerHz - dx * hzPerPx()).toLong())
+    Box(modifier = modifier) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.weight(1f)) {
+                Canvas(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .onSizeChanged { widthPx = it.width }
+                        .pointerInput(rows, latest, centerHz, spanHz, widthPx) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                val dx = change.position.x - change.previousPosition.x
+                                val hzPerPx = SpectrumMapping.hzPerPx(spanHz, widthPx)
+                                onPan((centerHz - dx * hzPerPx).toLong())
+                            }
+                        }
+                        .pointerInput(centerHz, spanHz, widthPx) {
+                            detectTransformGestures { centroid, pan, zoom, rotation ->
+                                onZoom(zoom, SpectrumMapping.freqAt(centerHz, spanHz, widthPx, centroid.x))
+                            }
+                        }
+                        .pointerInput(centerHz, spanHz, widthPx) {
+                            detectTapGestures(
+                                onTap = { offset ->
+                                    onTune(SpectrumMapping.freqAt(centerHz, spanHz, widthPx, offset.x))
+                                },
+                                onDoubleTap = { onCenterStrongest() },
+                            )
+                        },
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    drawRect(Color.Black)
+                    bitmap?.let {
+                        drawImage(image = it.asImageBitmap(), dstSize = IntSize(w.roundToInt(), h.roundToInt()))
+                    }
+                    val bins = latest ?: return@Canvas
+                    val n = bins.size
+                    if (n > 1) {
+                        val step = (n - 1) / 512f
+                        var prevX = 0f
+                        var prevY = h * (1f - bins[0].toInt() / 255f)
+                        for (i in 1..512) {
+                            val idx = (i * step).toInt().coerceIn(0, n - 1)
+                            val x = w * i / 512f
+                            val y = h * (1f - bins[idx].toInt() / 255f)
+                            drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.2f)
+                            prevX = x
+                            prevY = y
+                        }
+                    }
+                    drawLine(Color(0x66FFFFFF), Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1f)
+                    drawLine(Color(0x66FFFFFF), Offset(w - 1f, 0f), Offset(w - 1f, h), strokeWidth = 1f)
+                }
+
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                repeat(9) { i ->
+                    val freq = SpectrumMapping.freqAt(centerHz, spanHz, widthPx, widthPx * (i + 1) / 10f)
+                    Text(String.format(Locale.US, "%.3f MHz", freq / 1_000_000.0), color = Color.White, fontSize = 10.sp)
                 }
             }
-            .pointerInput(centerHz, spanHz, widthPx) {
-                detectTransformGestures { centroid: Offset, pan: Offset, zoom: Float, rotation: Float ->
-                    // Zoom about the point under the fingers so the spectrum under
-                    // the cursor stays put instead of zooming around the centre.
-                    onZoom(zoom, freqAt(centroid.x))
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .fillMaxHeight()
+                .width(58.dp)
+                .background(Color(0x99000000).copy(alpha = 0.55f)),
+            verticalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            val step = max(1, times.size / 11)
+            times.forEachIndexed { i, t ->
+                if (i % step == 0) {
+                    val elapsed = (times.firstOrNull()?.let { it - t } ?: 0L) / 1000
+                    val label = when {
+                        elapsed <= 0 -> "now"
+                        elapsed < 60 -> "${elapsed}s"
+                        else -> "${elapsed / 60}:${(elapsed % 60).toString().padStart(2, '0')}"
+                    }
+                    Text(label, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
                 }
             }
-            .pointerInput(centerHz, spanHz, widthPx) {
-                detectTapGestures(
-                    onTap = { offset -> onTune(freqAt(offset.x)) },
-                    onDoubleTap = { onCenterStrongest() },
-                )
-            },
-    ) {
-        val w = size.width
-        val h = size.height
-        drawRect(Color.Black)
-        if (bitmap != null) {
-            drawImage(
-                image = bitmap.asImageBitmap(),
-                dstSize = androidx.compose.ui.unit.IntSize(w.roundToInt(), h.roundToInt()),
-            )
         }
-        val bins = latest ?: return@Canvas
-        val n = bins.size
-        if (n > 1) {
-            val step = (n - 1) / 512f
-            var prevX = 0f
-            var prevY = h * (1f - bins[0].toInt() / 255f)
-            for (i in 1..512) {
-                val idx = (i * step).toInt().coerceIn(0, n - 1)
-                val x = w * i / 512f
-                val y = h * (1f - bins[idx].toInt() / 255f)
-                drawLine(color = Color(0xFF8CF3FF), start = Offset(prevX, prevY), end = Offset(x, y), strokeWidth = 1.2f)
-                prevX = x
-                prevY = y
-            }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(6.dp)
+                .background(Color(0x99000000)),
+        ) {
+            Text(String.format(Locale.US, "%.6f MHz", frequencyHz / 1_000_000.0), color = Color.White, fontSize = 12.sp)
         }
-        // Center line and frequency tick.
-        drawLine(Color(0x66FFFFFF), Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1f)
     }
 }
 
@@ -138,7 +202,7 @@ fun WaterfallLegend(modifier: Modifier = Modifier) {
             drawRect(
                 color = Color(waterfallColor(v)),
                 topLeft = Offset(w * i / steps, 0f),
-                size = androidx.compose.ui.geometry.Size(w / steps + 1f, h),
+                size = Size(w / steps + 1f, h),
             )
         }
     }

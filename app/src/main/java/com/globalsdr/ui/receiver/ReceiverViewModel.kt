@@ -114,6 +114,7 @@ class ReceiverViewModel(
         private set
 
     val waterfallRows: SnapshotStateList<ByteArray> = mutableStateListOf()
+    val waterfallTimes: SnapshotStateList<Long> = mutableStateListOf()
 
     private var connection: SdrConnection? = null
     private var collectionJob: Job? = null
@@ -241,7 +242,11 @@ class ReceiverViewModel(
             launch {
                 conn.waterfallFrames.collect { frame ->
                     waterfallRows.add(0, frame.bins.copyOf())
-                    while (waterfallRows.size > 200) waterfallRows.removeAt(waterfallRows.lastIndex)
+                    waterfallTimes.add(0, System.currentTimeMillis())
+                    while (waterfallRows.size > 200) {
+                        waterfallRows.removeAt(waterfallRows.lastIndex)
+                        waterfallTimes.removeAt(waterfallTimes.lastIndex)
+                    }
                     spanHz = frame.frequencySpanHz
                     centerHz = frame.frequencyStartHz + frame.frequencySpanHz / 2
                 }
