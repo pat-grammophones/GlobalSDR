@@ -28,6 +28,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal object ZoomAnchor {
+    /**
+     * Center frequency that keeps [anchorHz] at the same relative position inside
+     * the span when the span changes from [oldSpanHz] to [newSpanHz].
+     */
+    fun keepAnchor(oldSpanHz: Long, newSpanHz: Long, anchorHz: Long, centerHz: Long): Long {
+        if (oldSpanHz <= 0L) return centerHz
+        val frac = (anchorHz - centerHz).toDouble() / oldSpanHz
+        return (anchorHz - frac * newSpanHz).toLong()
+    }
+}
+
 class ReceiverViewModel(
     private val connect: ConnectToReceiver,
     private val playback: PlaybackEngine,
@@ -277,15 +289,12 @@ class ReceiverViewModel(
     }
 
     fun zoom(factor: Float, anchorHz: Long? = null) {
-        val oldSpan = spanHz.toDouble()
-        val next = (oldSpan / factor.coerceAtLeast(0.1f)).toLong().coerceIn(50_000L, 20_000_000L)
-        val newSpan = next.toDouble()
-        if (anchorHz != null && oldSpan > 0) {
-            // Keep the anchor frequency at the same relative position after the span change.
-            val frac = (anchorHz - centerHz) / oldSpan
-            centerHz = (anchorHz - frac * newSpan).toLong()
-        }
+        val oldSpan = spanHz
+        val next = (oldSpan.toDouble() / factor.coerceAtLeast(0.1f)).toLong().coerceIn(50_000L, 20_000_000L)
         spanHz = next
+        if (anchorHz != null) {
+            centerHz = ZoomAnchor.keepAnchor(oldSpan, next, anchorHz, centerHz)
+        }
     }
 
     fun strongestFrequency(): Long? {
