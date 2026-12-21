@@ -41,6 +41,17 @@ internal object SpectrumMapping {
     }
 }
 
+internal object ZoomSpan {
+    const val MIN_HZ = 50_000L
+    const val MAX_HZ = 20_000_000L
+
+    /** Next span after [factor], clamped to the supported range. */
+    fun next(oldSpanHz: Long, factor: Float): Long {
+        val safeFactor = factor.coerceAtLeast(0.1f)
+        return (oldSpanHz / safeFactor).toLong().coerceIn(MIN_HZ, MAX_HZ)
+    }
+}
+
 internal object ZoomAnchor {
     /**
      * Center frequency that keeps [anchorHz] at the same relative position inside
@@ -303,7 +314,7 @@ class ReceiverViewModel(
 
     fun zoom(factor: Float, anchorHz: Long? = null) {
         val oldSpan = spanHz
-        val next = (oldSpan.toDouble() / factor.coerceAtLeast(0.1f)).toLong().coerceIn(50_000L, 20_000_000L)
+        val next = ZoomSpan.next(oldSpan, factor)
         spanHz = next
         if (anchorHz != null) {
             centerHz = ZoomAnchor.keepAnchor(oldSpan, next, anchorHz, centerHz)
