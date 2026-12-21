@@ -4,6 +4,7 @@
 package com.globalsdr.data.frequency
 
 import android.content.Context
+import androidx.core.content.edit
 import com.globalsdr.domain.model.DemodMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +56,7 @@ class FrequencyRepository(private val context: Context) {
         list.forEach {
             array.put(JSONObject().put("id", it.id).put("freq", it.freq).put("mode", it.mode).put("label", it.label))
         }
-        prefs.edit().putString(KEY_CUSTOM, array.toString()).apply()
+        prefs.edit { putString(KEY_CUSTOM, array.toString()) }
     }
 
     data class CustomFrequency(val id: Long, val freq: Long, val mode: String, val label: String)

@@ -4,6 +4,7 @@
 package com.globalsdr.data.receiver
 
 import android.content.Context
+import androidx.core.content.edit
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.ReceiverUrl
 import com.globalsdr.domain.model.SdrProtocol
@@ -59,7 +60,7 @@ class ReceiverRepository(
         _receivers.value = mergedWithUsers
         save(mergedWithUsers)
         if (remote.isNotEmpty()) {
-            prefs.edit().putLong(LAST_REFRESH, System.currentTimeMillis()).apply()
+            prefs.edit { putLong(LAST_REFRESH, System.currentTimeMillis()) }
         }
         Result.success(merged)
     }
@@ -155,17 +156,17 @@ class ReceiverRepository(
         val current = _favorites.value
         val updated = if (urlHash in current) current - urlHash else current + urlHash
         _favorites.value = updated
-        prefs.edit().putStringSet(FAVORITES, updated).apply()
+        prefs.edit { putStringSet(FAVORITES, updated) }
     }
 
     private fun loadFavorites(): Set<String> =
         prefs.getStringSet(FAVORITES, null)?.toSet() ?: emptySet()
 
     suspend fun saveTuning(urlHash: String, frequencyHz: Long, mode: DemodMode) = withContext(Dispatchers.IO) {
-        prefs.edit()
-            .putString("tune_freq_$urlHash", frequencyHz.toString())
-            .putString("tune_mode_$urlHash", mode.name)
-            .apply()
+        prefs.edit {
+            putString("tune_freq_$urlHash", frequencyHz.toString())
+            putString("tune_mode_$urlHash", mode.name)
+        }
     }
 
     fun loadTuning(urlHash: String): Pair<Long, DemodMode>? {
@@ -178,7 +179,7 @@ class ReceiverRepository(
     fun lastReceiverHash(): String? = prefs.getString(LAST_RECEIVER, null)
 
     suspend fun setLastReceiver(urlHash: String) = withContext(Dispatchers.IO) {
-        prefs.edit().putString(LAST_RECEIVER, urlHash).apply()
+        prefs.edit { putString(LAST_RECEIVER, urlHash) }
     }
 
     suspend fun nearestOnlineAlternatives(
@@ -218,7 +219,7 @@ class ReceiverRepository(
                 .put("source", r.source)
                 .put("squelch", r.squelch ?: JSONObject.NULL))
         }
-        prefs.edit().putString(KEY_RECEIVERS, array.toString()).apply()
+        prefs.edit { putString(KEY_RECEIVERS, array.toString()) }
     }
 
     private fun load(): List<SdrReceiver> {

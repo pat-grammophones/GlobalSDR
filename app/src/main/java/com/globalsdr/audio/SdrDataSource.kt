@@ -4,6 +4,7 @@
 package com.globalsdr.audio
 
 import android.net.Uri
+import androidx.core.net.toUri
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -65,7 +66,7 @@ class SdrDataSource(private val buffer: AudioBuffer) : DataSource {
         bytes
     }
 
-    override fun getUri(): Uri = Uri.parse("sdr://live")
+    override fun getUri(): Uri = "sdr://live".toUri()
 
     override fun open(dataSpec: DataSpec): Long {
         headerWritten = false
