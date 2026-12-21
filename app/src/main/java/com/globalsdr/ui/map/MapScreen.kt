@@ -279,6 +279,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                                     protocol = parsedLink?.protocol ?: newProtocol,
                                     frequencyHz = parsedLink?.frequencyHz,
                                     mode = parsedLink?.mode,
+                                    squelch = parsedLink?.squelch,
                                 )
                             }
                         }

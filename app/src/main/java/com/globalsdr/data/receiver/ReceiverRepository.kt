@@ -119,11 +119,12 @@ class ReceiverRepository(
         protocol: SdrProtocol,
         frequencyHz: Long? = null,
         mode: DemodMode? = null,
+        squelch: Int? = null,
     ): SdrReceiver = withContext(Dispatchers.IO) {
         val url = "http://$host:$port/"
         val existing = _receivers.value.firstOrNull { it.urlHash == ReceiverUrl.hash(url) }
         val receiver = if (existing != null) {
-            existing.copy(name = name.ifEmpty { existing.name }, source = "user", online = false)
+            existing.copy(name = name.ifEmpty { existing.name }, source = "user", online = false, squelch = squelch ?: existing.squelch)
         } else {
             SdrReceiver(
                 id = "user-$host-$port",
@@ -133,6 +134,7 @@ class ReceiverRepository(
                 port = port,
                 protocol = protocol,
                 source = "user",
+                squelch = squelch,
             )
         }
         val updated = _receivers.value.map { if (it.urlHash == receiver.urlHash) receiver else it }
@@ -213,7 +215,8 @@ class ReceiverRepository(
                 .put("swVersion", r.swVersion ?: JSONObject.NULL)
                 .put("online", r.online)
                 .put("lastChecked", r.lastChecked ?: 0L)
-                .put("source", r.source))
+                .put("source", r.source)
+                .put("squelch", r.squelch ?: JSONObject.NULL))
         }
         prefs.edit().putString(KEY_RECEIVERS, array.toString()).apply()
     }
@@ -243,6 +246,7 @@ class ReceiverRepository(
                         online = o.optBoolean("online"),
                         lastChecked = if (o.isNull("lastChecked")) null else o.optLong("lastChecked"),
                         source = o.optString("source"),
+                        squelch = if (o.isNull("squelch")) null else o.optInt("squelch"),
                     ),
                 )
             }

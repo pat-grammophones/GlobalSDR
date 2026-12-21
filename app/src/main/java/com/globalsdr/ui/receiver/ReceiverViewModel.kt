@@ -59,9 +59,15 @@ class ReceiverViewModel(
 
     var volume by mutableStateOf(AudioControl.volume)
         private set
-    var squelch by mutableStateOf(-20)
+    var squelch by mutableStateOf(-150)
         private set
     private var squelchUserSet = false
+
+    private fun applySquelch(level: Int, userSet: Boolean? = null) {
+        squelch = level.coerceIn(-150, 0)
+        if (userSet != null) squelchUserSet = userSet
+        AudioControl.squelch = squelch
+    }
     var noiseReduction by mutableStateOf(AudioControl.noiseReduction)
         private set
     var noiseBlanker by mutableStateOf(AudioControl.noiseBlanker)
@@ -89,6 +95,8 @@ class ReceiverViewModel(
         targetHash = receiver.urlHash
         restoreDone = false
         errorMessage = null
+        if (receiver.squelch != null) applySquelch(receiver.squelch!!, userSet = true)
+        AudioControl.squelch = squelch
         viewModelScope.launch { repository.setLastReceiver(receiver.urlHash) }
         connectTo()
     }
@@ -119,6 +127,7 @@ class ReceiverViewModel(
             try {
                 val conn = connect.connect(target)
                 connection = conn
+                if (target.squelch != null) conn.setSquelch(target.squelch!!)
                 if (target.protocol != com.globalsdr.domain.model.SdrProtocol.WEBSDR) {
                     playback.attach(conn)
                 }
@@ -177,7 +186,7 @@ class ReceiverViewModel(
                 mode = newMode
                 if (!squelchUserSet) {
                     val default = if (newMode == DemodMode.WFM) -150 else -20
-                    squelch = default
+                    applySquelch(default)
                     connection?.setSquelch(default)
                 }
             }
@@ -208,8 +217,7 @@ class ReceiverViewModel(
     }
 
     fun changeSquelch(level: Int) {
-        squelch = level
-        squelchUserSet = true
+        applySquelch(level, userSet = true)
         connection?.setSquelch(level)
     }
 

@@ -19,12 +19,14 @@ class AudioPipeline(
     private val buffer: AudioBuffer,
     private val processor: RadioProcessor = RadioProcessor(),
 ) {
+    private val squelchGate = SquelchGate()
     private val scope = CoroutineScope(Dispatchers.IO)
     private var job: Job? = null
 
     fun start(connection: SdrConnection) {
         job?.cancel()
         AudioDiagnostics.reset(AudioRates.OUTPUT)
+        squelchGate.reset()
         job = scope.launch {
             connection.audioSampleRate
                 .flatMapLatest { rate ->
@@ -37,6 +39,7 @@ class AudioPipeline(
                         .flowOn(Dispatchers.Default)
                 }
                 .collect { frame ->
+                    squelchGate.process(frame)
                     val processed = processor.process(frame)
                     softLimit(processed)
                     val volume = AudioControl.volume

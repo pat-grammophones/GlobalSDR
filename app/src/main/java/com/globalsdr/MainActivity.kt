@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
                 protocol = target.protocol,
                 frequencyHz = target.frequencyHz,
                 mode = target.mode,
+                squelch = target.squelch,
             )
             repo.setLastReceiver(ReceiverUrl.hash("http://${target.host}:${target.port}/"))
         }

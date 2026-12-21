@@ -18,4 +18,9 @@ object AudioControl {
     @Volatile var noiseBlanker: Boolean = false
     @Volatile var attenuation: Int = 0
     @Volatile var agc: Boolean = false
+
+    @Volatile var squelch: Int = -150
+        set(value) {
+            field = value.coerceIn(-150, 0)
+        }
 }

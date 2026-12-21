@@ -21,6 +21,7 @@ data class SdrReceiver(
     val source: String = "seed",
     val defaultFrequencyHz: Long? = null,
     val defaultMode: DemodMode? = null,
+    val squelch: Int? = null,
 ) {
     val urlHash: String by lazy { ReceiverUrl.hash(url) }
 
