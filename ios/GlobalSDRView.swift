@@ -1,7 +1,7 @@
 ContentView.swift
 import SwiftUI
 
-struct ContentView: View {
+struct GlobalSDRView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
@@ -28,5 +28,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    GlobalSDRView()
 }
