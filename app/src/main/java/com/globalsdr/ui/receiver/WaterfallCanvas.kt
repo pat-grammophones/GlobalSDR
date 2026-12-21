@@ -58,6 +58,7 @@ fun WaterfallCanvas(
     fineTuning: Boolean,
     frequencyHz: Long,
     filterBandwidthHz: Int = 0,
+    binsAreDb: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val bitmap = remember(rows) { buildWaterfallBitmap(rows) }
@@ -211,7 +212,7 @@ fun WaterfallCanvas(
                         var prevX = 0f
                         var prevY = 0f
                         for (i in 0 until n) {
-                            val db = rowDb(rows[i])
+                            val db = rowDb(rows[i], binsAreDb)
                             val x = 10f + ((db + 120f) / 120f) * (w - 20f)
                             val y = h * i / (n - 1)
                             if (i == 0) {
@@ -253,12 +254,16 @@ fun WaterfallCanvas(
     }
 }
 
-private fun rowDb(row: ByteArray): Float {
+private fun rowDb(row: ByteArray, binsAreDb: Boolean): Float {
     var sum = 0L
     for (b in row) sum += (b.toInt() and 0xff)
     val avg = sum.toFloat() / row.size.coerceAtLeast(1)
-    val ratio = (avg + 1f) / 255f
-    return (20f * log10(ratio)).coerceIn(-120f, 0f)
+    return if (binsAreDb) {
+        -120f + (avg / 255f) * 120f
+    } else {
+        val ratio = (avg + 1f) / 255f
+        (20f * log10(ratio)).coerceIn(-120f, 0f)
+    }
 }
 
 private fun buildWaterfallBitmap(rows: List<ByteArray>): Bitmap? {

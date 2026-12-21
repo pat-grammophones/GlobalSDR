@@ -23,6 +23,7 @@ import com.globalsdr.data.protocol.SdrConnectionException
 import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.data.protocol.ConnectToReceiver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -114,6 +115,9 @@ class ReceiverViewModel(
     var spanHz by mutableLongStateOf(3_000_000L)
         private set
     var centerHz by mutableLongStateOf(89_100_000L)
+    var spectrumFrame by mutableStateOf<SpectrumFrame?>(null)
+        private set
+    var waterfallBinsAreDb by mutableStateOf(false)
         private set
     var mode by mutableStateOf(DemodMode.USB)
         private set
@@ -269,6 +273,7 @@ class ReceiverViewModel(
                     }
                 }
             }
+            launch { conn.spectrumFrames.collect { frame -> spectrumFrame = frame } }
             launch {
                 conn.waterfallFrames.collect { frame ->
                     waterfallRows.add(0, frame.bins.copyOf())
@@ -279,6 +284,7 @@ class ReceiverViewModel(
                     }
                     spanHz = frame.frequencySpanHz
                     centerHz = frame.frequencyStartHz + frame.frequencySpanHz / 2
+                    waterfallBinsAreDb = frame.binsAreDb
                 }
             }
             launch { conn.audioStream.collect { } }

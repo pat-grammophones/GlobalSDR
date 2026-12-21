@@ -6,6 +6,7 @@ package com.globalsdr.data.protocol
 import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.domain.model.WaterfallFrame
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,8 @@ interface SdrConnection {
     val connectionState: StateFlow<ConnectionState>
     val audioStream: Flow<ByteArray>
     val waterfallFrames: Flow<WaterfallFrame>
+    /** Signed OpenWebRX FFT values; empty for protocols without a spectrum stream. */
+    val spectrumFrames: Flow<SpectrumFrame>
     val currentFrequency: StateFlow<Long>
     val demodMode: StateFlow<DemodMode>
     /** Server audio rate in Hz, once known (12000, 20250, 48000, ...). */

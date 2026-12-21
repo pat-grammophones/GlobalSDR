@@ -9,4 +9,6 @@ data class WaterfallFrame(
     val frequencySpanHz: Long,
     val bins: ByteArray,
     val fftSize: Int,
+    /** True when [bins] are linear dB intensities (0 = -120 dB, 255 = 0 dB). */
+    val binsAreDb: Boolean = false,
 )

@@ -6,12 +6,14 @@ package com.globalsdr.data.protocol
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrProtocol
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.domain.model.WaterfallFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import android.util.Log
@@ -175,15 +177,27 @@ class OpenWebRxConnection(
 
     private fun emitSpectrum(samples: ShortArray) {
         // OpenWebRX FFT ADPCM: the first COMPRESS_FFT_PAD_N samples are encoder
-        // padding, and the web client scales the decoded values by /100.
+        // padding. The decoded values are signed centi-dB; preserve their sign
+        // for the spectrum plot (the waterfall keeps a magnitude byte view).
         val first = 10
         if (samples.size <= first) return
-        val bins = ByteArray(samples.size - first) { i ->
-            // The FFT codec emits signed values; the waterfall uses the magnitude.
-            (kotlin.math.abs(samples[first + i].toInt()) / 100.0).toInt().coerceIn(0, 255).toByte()
-        }
+        val centidb = samples.copyOfRange(first, samples.size)
         val span = sampleRate.toLong()
         val start = (centerFreq - span / 2).coerceAtLeast(0)
+        emitSpectrumFrame(
+            SpectrumFrame(
+                timestamp = System.currentTimeMillis(),
+                frequencyStartHz = start,
+                frequencySpanHz = span,
+                binsCentidB = centidb,
+                fftSize = centidb.size,
+            ),
+        )
+        val bins = ByteArray(centidb.size) { i ->
+            val db = centidb[i] / 100f
+            val t = ((db + 120f) / 120f).coerceIn(0f, 1f)
+            (t * 255f).roundToInt().coerceIn(0, 255).toByte()
+        }
         emitWaterfall(
             WaterfallFrame(
                 timestamp = System.currentTimeMillis(),
@@ -191,6 +205,7 @@ class OpenWebRxConnection(
                 frequencySpanHz = span,
                 bins = bins,
                 fftSize = bins.size,
+                binsAreDb = true,
             ),
         )
     }

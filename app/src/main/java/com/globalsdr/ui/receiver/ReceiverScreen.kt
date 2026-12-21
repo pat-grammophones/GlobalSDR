@@ -62,6 +62,7 @@ fun ReceiverScreen(
     var showFrequencies by remember { mutableStateOf(false) }
     var fineTuning by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
+    val frequencyRange = remember(receiver.band) { frequencyRangeFor(receiver.band) }
 
     Scaffold(
         topBar = {
@@ -103,6 +104,7 @@ fun ReceiverScreen(
                     Column(Modifier.fillMaxSize()) {
                         SpectrumCanvas(
                             bins = viewModel.waterfallRows.firstOrNull(),
+                            spectrumCentidB = viewModel.spectrumFrame?.binsCentidB,
                             centerHz = viewModel.centerHz,
                             spanHz = viewModel.spanHz,
                             frequencyHz = viewModel.frequency,
@@ -125,6 +127,7 @@ fun ReceiverScreen(
                                     },
                                     frequencyHz = viewModel.frequency,
                                     filterBandwidthHz = filterBandwidthHz(viewModel.mode),
+                                    binsAreDb = viewModel.waterfallBinsAreDb,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -153,6 +156,7 @@ fun ReceiverScreen(
                 onModeChange = { viewModel.tune(viewModel.frequency, it) },
                 onShowFrequencies = { showFrequencies = true },
                 onAddFrequency = { showAdd = true },
+                frequencyRange = frequencyRange,
                 modifier = Modifier.fillMaxWidth(),
             )
             AudioControls(

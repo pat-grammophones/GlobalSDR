@@ -6,6 +6,7 @@ package com.globalsdr.data.protocol
 import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.domain.model.WaterfallFrame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
@@ -50,6 +51,17 @@ abstract class BaseSdrConnection(
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     override val waterfallFrames: Flow<WaterfallFrame> = _waterfall.asSharedFlow()
+
+    private val _spectrum = MutableSharedFlow<SpectrumFrame>(
+        replay = 0,
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    override val spectrumFrames: Flow<SpectrumFrame> = _spectrum.asSharedFlow()
+
+    protected fun emitSpectrumFrame(frame: SpectrumFrame) {
+        _spectrum.tryEmit(frame)
+    }
 
     private val _currentFrequency = MutableStateFlow(89_100_000L)
     override val currentFrequency: StateFlow<Long> = _currentFrequency.asStateFlow()
