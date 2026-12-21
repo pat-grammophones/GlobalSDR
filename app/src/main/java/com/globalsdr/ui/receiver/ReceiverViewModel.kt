@@ -95,6 +95,8 @@ class ReceiverViewModel(
         targetHash = receiver.urlHash
         restoreDone = false
         errorMessage = null
+        frequency = receiver.defaultFrequencyHz ?: frequency
+        mode = receiver.defaultMode ?: mode
         if (receiver.squelch != null) applySquelch(receiver.squelch!!, userSet = true)
         AudioControl.squelch = squelch
         viewModelScope.launch { repository.setLastReceiver(receiver.urlHash) }
@@ -177,7 +179,11 @@ class ReceiverViewModel(
                 viewModelScope.launch {
                     val saved = receiver?.defaultFrequencyHz?.let { freq -> receiver?.defaultMode?.let { freq to it } }
                         ?: repository.loadTuning(hash)
-                    if (saved != null) connection?.tune(saved.first, saved.second)
+                    if (saved != null) {
+                    frequency = saved.first
+                    mode = saved.second
+                    connection?.tune(saved.first, saved.second)
+                }
                 }
             }
         }
