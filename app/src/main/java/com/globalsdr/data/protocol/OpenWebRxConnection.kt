@@ -195,7 +195,7 @@ class OpenWebRxConnection(
             ),
         )
         val bins = ByteArray(centidb.size) { i ->
-            OpenWebRxProtocol.dbToBin(OpenWebRxProtocol.centidbToDb(centidb[i])).toByte()
+            WaterfallPalette.dbToByte(OpenWebRxProtocol.centidbToDb(centidb[i])).toByte()
         }
         emitWaterfall(
             WaterfallFrame(

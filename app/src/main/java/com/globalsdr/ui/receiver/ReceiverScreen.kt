@@ -117,7 +117,6 @@ fun ReceiverScreen(
                             frequencyHz = viewModel.frequency,
                             modifier = Modifier.fillMaxWidth().height(96.dp),
                         )
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(Color.Black))
                         Column(Modifier.fillMaxWidth().weight(1f)) {
                             Box(Modifier.fillMaxWidth().weight(1f)) {
                                 WaterfallCanvas(
@@ -148,6 +147,7 @@ fun ReceiverScreen(
                     }
                 }
                 WaterfallLegend(
+                    binsAreDb = viewModel.waterfallBinsAreDb,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)

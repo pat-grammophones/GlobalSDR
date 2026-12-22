@@ -38,11 +38,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.globalsdr.data.protocol.WaterfallPalette
 import com.globalsdr.domain.model.DemodMode
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
-import kotlin.math.log10
 import kotlin.math.roundToInt
 
 @Composable
@@ -61,7 +61,7 @@ fun WaterfallCanvas(
     binsAreDb: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val bitmap = remember(rows) { buildWaterfallBitmap(rows) }
+    val bitmap = remember(rows, binsAreDb) { buildWaterfallBitmap(rows, binsAreDb) }
     var widthPx by remember { mutableIntStateOf(0) }
 
     Box(modifier = modifier) {
@@ -212,11 +212,12 @@ fun WaterfallCanvas(
                         var prevX = 0f
                         var prevY = 0f
                         for (i in 0 until n) {
-                            val db = rowDb(rows[i], binsAreDb)
+                            val value = rowValue(rows[i], binsAreDb)
                             val t = if (binsAreDb) {
-                                ((db + 70f) / 25f).coerceIn(0f, 1f)
+                                ((value - WaterfallPalette.DB_MIN) /
+                                    (WaterfallPalette.DB_MAX - WaterfallPalette.DB_MIN)).coerceIn(0f, 1f)
                             } else {
-                                ((db + 120f) / 120f).coerceIn(0f, 1f)
+                                (value / 255f).coerceIn(0f, 1f)
                             }
                             val x = 10f + t * (w - 20f)
                             val y = h * i / (n - 1)
@@ -239,10 +240,18 @@ fun WaterfallCanvas(
                         .padding(start = 2.dp),
                     verticalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    var db = -120
-                    while (db <= 0) {
-                        Text(text = "$db", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, textAlign = TextAlign.Center)
-                        db += 20
+                    if (binsAreDb) {
+                        var db = -120
+                        while (db <= 0) {
+                            Text(text = "$db", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, textAlign = TextAlign.Center)
+                            db += 20
+                        }
+                    } else {
+                        var v = 0
+                        while (v <= 255) {
+                            Text(text = "$v", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, textAlign = TextAlign.Center)
+                            v += 32
+                        }
                     }
                 }
             }
@@ -259,19 +268,18 @@ fun WaterfallCanvas(
     }
 }
 
-private fun rowDb(row: ByteArray, binsAreDb: Boolean): Float {
+private fun rowAverage(row: ByteArray): Float {
     var sum = 0L
     for (b in row) sum += (b.toInt() and 0xff)
-    val avg = sum.toFloat() / row.size.coerceAtLeast(1)
-    return if (binsAreDb) {
-        -45f + (avg / 255f) * 25f
-    } else {
-        val ratio = (avg + 1f) / 255f
-        (20f * log10(ratio)).coerceIn(-120f, 0f)
-    }
+    return sum.toFloat() / row.size.coerceAtLeast(1)
 }
 
-private fun buildWaterfallBitmap(rows: List<ByteArray>): Bitmap? {
+private fun rowValue(row: ByteArray, binsAreDb: Boolean): Float {
+    val avg = rowAverage(row)
+    return if (binsAreDb) WaterfallPalette.byteToDb(avg.toInt()) else avg
+}
+
+private fun buildWaterfallBitmap(rows: List<ByteArray>, binsAreDb: Boolean): Bitmap? {
     if (rows.isEmpty()) return null
     val width = 512
     val height = 200
@@ -281,46 +289,34 @@ private fun buildWaterfallBitmap(rows: List<ByteArray>): Bitmap? {
         for (x in 0 until width) {
             val idx = (x * row.size / width).coerceIn(0, row.size - 1)
             val v = row[idx].toInt() and 0xff
-            val color = waterfallColor(v)
+            val color = if (binsAreDb) {
+                WaterfallPalette.colorForDb(WaterfallPalette.byteToDb(v))
+            } else {
+                WaterfallPalette.colorForMagnitude(v)
+            }
             bmp.setPixel(x, y, color)
         }
     }
     return bmp
 }
 
-private fun waterfallColor(v: Int): Int {
-    val x = v.coerceIn(0, 255) / 255f
-    // Strongest -> weakest: yellow, cyan, medium blue, deep navy.
-    val stops = arrayOf(
-        floatArrayOf(0x0B / 255f, 0x1A / 255f, 0x3A / 255f), // deep navy (weakest)
-        floatArrayOf(0x2F / 255f, 0x5F / 255f, 0xC8 / 255f), // medium blue
-        floatArrayOf(0x4F / 255f, 0xD8 / 255f, 0xFF / 255f), // cyan
-        floatArrayOf(0xFF / 255f, 0xD3 / 255f, 0x2A / 255f), // yellow (strongest)
-    )
-    val pos = x * 3f
-    val i = pos.coerceIn(0f, 2f).toInt()
-    val f = pos - i
-    val r = stops[i][0] + (stops[i + 1][0] - stops[i][0]) * f
-    val g = stops[i][1] + (stops[i + 1][1] - stops[i][1]) * f
-    val b = stops[i][2] + (stops[i + 1][2] - stops[i][2]) * f
-    return android.graphics.Color.argb(
-        255,
-        (r * 255).roundToInt(),
-        (g * 255).roundToInt(),
-        (b * 255).roundToInt(),
-    )
-}
-
 @Composable
-fun WaterfallLegend(modifier: Modifier = Modifier) {
+fun WaterfallLegend(modifier: Modifier = Modifier, binsAreDb: Boolean = true) {
     Canvas(modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         val steps = 32
         for (i in 0 until steps) {
             val v = i * 255 / (steps - 1)
+            val color = if (binsAreDb) {
+                // -60..-10 dB: shows the -50/-40/-30/-20 stops and their neighbours.
+                val db = -60f + (v / 255f) * 50f
+                Color(WaterfallPalette.colorForDb(db))
+            } else {
+                Color(WaterfallPalette.colorForMagnitude(v))
+            }
             drawRect(
-                color = Color(waterfallColor(v)),
+                color = color,
                 topLeft = Offset(w * i / steps, 0f),
                 size = Size(w / steps + 1f, h),
             )
