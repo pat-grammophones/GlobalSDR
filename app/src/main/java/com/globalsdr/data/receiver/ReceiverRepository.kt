@@ -4,6 +4,7 @@
 package com.globalsdr.data.receiver
 
 import android.content.Context
+import android.util.Log
 import androidx.core.content.edit
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.ReceiverUrl
@@ -56,6 +57,11 @@ class ReceiverRepository(
         val remote = results.filter { it.isNotEmpty() }.flatMap { it }
         val seed = SeedData.load(context)
         val mergedWithUsers = mergeRefreshResults(remote, seed, existing)
+        Log.d(
+            "ReceiverRefresh",
+            "kiwi=${results[0].size} receiverbook=${results[1].size} websdr=${results[2].size} " +
+                "remote=${remote.size} merged=${mergedWithUsers.size}",
+        )
         _receivers.value = mergedWithUsers
         save(mergedWithUsers)
         if (remote.isNotEmpty()) {

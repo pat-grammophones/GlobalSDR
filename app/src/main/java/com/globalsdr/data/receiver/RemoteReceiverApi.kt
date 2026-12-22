@@ -4,6 +4,7 @@
 package com.globalsdr.data.receiver
 
 import android.content.Context
+import android.util.Log
 import com.globalsdr.domain.model.Band
 import com.globalsdr.domain.model.SdrProtocol
 import com.globalsdr.domain.model.SdrReceiver
@@ -53,7 +54,16 @@ class RemoteReceiverApi(
 ) : ReceiverApi {
 
     override suspend fun kiwi(): List<SdrReceiver> =
-        fetchJson("https://rx.linkfanel.net/kiwisdr.json") { body -> parseKiwi(body) }
+        fetchText("http://rx.linkfanel.net/kiwisdr_com.js") { body ->
+            val arrayText = extractJsArray(body, "kiwisdr_com")
+            if (arrayText == null) {
+                Log.d("ReceiverFetch", "kiwi array not found")
+                emptyList()
+            } else {
+                Log.d("ReceiverFetch", "kiwi array bytes=${arrayText.length}")
+                parseKiwi(arrayText)
+            }
+        }
 
     override suspend fun receiverBook(): List<SdrReceiver> {
         // The live map page embeds the full receiver list as a JS array; the
@@ -95,9 +105,11 @@ class RemoteReceiverApi(
                     .get()
                     .build()
                 client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@withContext emptyList<SdrReceiver>()
-                    mapper(response.body?.string().orEmpty())
-                }
+                val body = response.body?.string().orEmpty()
+                Log.d("ReceiverFetch", "$url -> ${response.code} bytes=${body.length}")
+                if (!response.isSuccessful) return@withContext emptyList<SdrReceiver>()
+                mapper(body)
+            }
             }.getOrDefault(emptyList())
         }
 
@@ -113,12 +125,18 @@ class RemoteReceiverApi(
     }
 
     private fun parseKiwi(body: String): List<SdrReceiver> {
-        val array = runCatching { JSONArray(body) }.getOrNull() ?: return emptyList()
+        // The published list has a trailing comma before the closing bracket,
+        // which org.json rejects; tolerate it.
+        val cleaned = Regex(",(\\s*\\])").replace(body, "$1")
+        val array = runCatching { JSONArray(body) }.getOrNull()
+            ?: runCatching { JSONArray(cleaned) }.getOrNull()
+            ?: return emptyList()
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
                 val url = item.optString("url").ifEmpty { item.optString("web") }
                 if (url.isEmpty()) continue
+                if (item.optString("offline").equals("yes", ignoreCase = true)) continue
                 val sw = item.optString("sw_version").ifEmpty { item.optString("revision") }
                 val protocol = if (sw.contains("Web888", ignoreCase = true)) SdrProtocol.WEB888 else SdrProtocol.KIWI
                 add(toReceiver(item, url, protocol, "kiwi"))
@@ -268,6 +286,9 @@ class RemoteReceiverApi(
         val lon2 = if (lon == null && item.has("longitude") && !item.isNull("longitude")) item.optDouble("longitude") else null
         val lat3 = if (lat == null && item.has("loc")) item.optString("loc").substringBefore(',').toDoubleOrNull() else null
         val lon3 = if (lon == null && item.has("loc")) item.optString("loc").substringAfter(',', "").toDoubleOrNull() else null
+        val gps = item.optString("gps").ifEmpty { null }
+        val gpsLat = gps?.substringBefore(',')?.trim('(', ')', ' ')?.toDoubleOrNull()
+        val gpsLon = gps?.substringAfter(',', "")?.trim('(', ')', ' ')?.toDoubleOrNull()
         val sw = item.optString("sw_version").ifEmpty { item.optString("revision") }
         val band = when (item.optString("band").uppercase()) {
             "VHF" -> Band.VHF
@@ -286,8 +307,8 @@ class RemoteReceiverApi(
             host = parsed.host,
             port = parsed.port,
             protocol = protocol,
-            lat = lat ?: lat2 ?: lat3,
-            lon = lon ?: lon2 ?: lon3,
+            lat = lat ?: lat2 ?: lat3 ?: gpsLat,
+            lon = lon ?: lon2 ?: lon3 ?: gpsLon,
             country = item.optString("country").ifEmpty { null },
             city = item.optString("city").ifEmpty { null },
             band = band,

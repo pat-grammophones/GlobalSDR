@@ -52,7 +52,7 @@ class MapViewModel(
     fun refresh() {
         viewModelScope.launch {
             lastRefresh.value = System.currentTimeMillis()
-            discover.refresh()
+            discover.refresh(force = true)
         }
     }
 
