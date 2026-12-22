@@ -255,9 +255,19 @@ class ReceiverViewModel(
                             val saved = receiver?.defaultFrequencyHz?.let { freq -> receiver?.defaultMode?.let { freq to it } }
                                 ?: repository.loadTuning(hash)
                             if (saved != null) {
-                                frequency = saved.first
-                                mode = saved.second
-                                connection?.tune(saved.first, saved.second)
+                                val err = rangeError(saved.first)
+                                if (err != null) {
+                                    // Don't retune the receiver to a frequency it
+                                    // cannot reach; stay on its actual tuning and
+                                    // tell the user why.
+                                    frequencyMessage = err
+                                    frequency = connection?.currentFrequency?.value ?: frequency
+                                    mode = connection?.demodMode?.value ?: mode
+                                } else {
+                                    frequency = saved.first
+                                    mode = saved.second
+                                    connection?.tune(saved.first, saved.second)
+                                }
                             }
                         }
                     }
@@ -292,16 +302,26 @@ class ReceiverViewModel(
         }
     }
 
-    fun tune(newFrequency: Long, newMode: DemodMode) {
-        val minHz = centerHz - spanHz / 2
-        val maxHz = centerHz + spanHz / 2
-        if (centerHz > 0 && spanHz > 0 && (newFrequency < minHz || newFrequency > maxHz)) {
-            frequencyMessage = String.format(
+    private fun rangeError(frequencyHz: Long): String? {
+        val range = connection?.tunableRangeHz
+        val minHz = range?.start ?: (centerHz - spanHz / 2)
+        val maxHz = range?.endInclusive ?: (centerHz + spanHz / 2)
+        if ((range != null || (centerHz > 0 && spanHz > 0)) &&
+            (frequencyHz < minHz || frequencyHz > maxHz)
+        ) {
+            return String.format(
                 "%.3f MHz is outside this receiver's range (%.3f-%.3f MHz)",
-                newFrequency / 1_000_000.0,
+                frequencyHz / 1_000_000.0,
                 minHz / 1_000_000.0,
                 maxHz / 1_000_000.0,
             )
+        }
+        return null
+    }
+
+    fun tune(newFrequency: Long, newMode: DemodMode) {
+        rangeError(newFrequency)?.let {
+            frequencyMessage = it
             return
         }
         frequencyMessage = null

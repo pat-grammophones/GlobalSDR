@@ -36,6 +36,30 @@ class OpenWebRxConnection(
     private val _decoders = MutableStateFlow<List<String>>(emptyList())
     val decoders: StateFlow<List<String>> = _decoders.asStateFlow()
 
+    /**
+     * OpenWebRX tunes within [centerFreq] ± [sampleRate]/2; the web client
+     * clamps offsets to the same limit, so the app must reject anything wider
+     * instead of sending an offset the server silently drops.
+     */
+    override val tunableRangeHz: ClosedRange<Long>?
+        get() = tunableRangeFor(centerFreq, sampleRate.toLong())
+
+    override suspend fun tune(frequencyHz: Long, mode: DemodMode) {
+        val range = tunableRangeHz
+        val target = if (range != null) {
+            frequencyHz.coerceIn(range.start, range.endInclusive)
+        } else {
+            frequencyHz
+        }
+        if (target != frequencyHz) {
+            android.util.Log.w(
+                "Tuning",
+                "requested $frequencyHz Hz outside $range, tuning $target Hz instead",
+            )
+        }
+        super.tune(target, mode)
+    }
+
     init {
         require(receiver.protocol == SdrProtocol.OPENWEBRX || receiver.protocol == SdrProtocol.FMDX) {
             "OpenWebRxConnection requires an OpenWebRX/FMDX receiver"
@@ -135,11 +159,16 @@ class OpenWebRxConnection(
                     audioRate = OpenWebRxProtocol.OWRX_AUDIO_RATE
                     Log.d("AudioRate", "samp_rate=$sampleRate audio=$audioRate")
                     val start = if (startFreq > 0) startFreq else centerFreq
-                    setCurrentFrequency(start)
+                    val startRange = tunableRangeFor(centerFreq, sampleRate.toLong())
+                    val startHz = startRange?.let { start.coerceIn(startRange.start, startRange.endInclusive) } ?: start
+                    if (startHz != start) {
+                        Log.w("Tuning", "start $start outside $startRange, using $startHz")
+                    }
+                    setCurrentFrequency(startHz)
                     setDemodMode(parseMode(config.optString("start_mod", "usb")))
                     // Send the "start" action before flipping started, otherwise
                     // the server never begins streaming and only emits a partial frame.
-                    sendTune(start, demodMode.value, tuneBandwidth(demodMode.value))
+                    sendTune(startHz, demodMode.value, tuneBandwidth(demodMode.value))
                     started = true
                     markReady()
                     updateDecoders()

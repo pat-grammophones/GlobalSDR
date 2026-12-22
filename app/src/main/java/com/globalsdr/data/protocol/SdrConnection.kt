@@ -24,6 +24,13 @@ interface SdrConnection {
     val spectrumFrames: Flow<SpectrumFrame>
     val currentFrequency: StateFlow<Long>
     val demodMode: StateFlow<DemodMode>
+    /**
+     * Frequencies the receiver can actually be tuned to, or null when the
+     * protocol/driver does not report a fixed range. Tuning outside this must
+     * be rejected: the server would otherwise silently ignore/clamp the offset
+     * and the UI would show a frequency the receiver is not on.
+     */
+    val tunableRangeHz: ClosedRange<Long>? get() = null
     /** Server audio rate in Hz, once known (12000, 20250, 48000, ...). */
     val audioSampleRate: StateFlow<Int>
 
