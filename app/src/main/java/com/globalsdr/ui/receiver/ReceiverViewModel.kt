@@ -343,18 +343,17 @@ class ReceiverViewModel(
     }
 
     private fun rangeError(frequencyHz: Long): String? {
-        val range = connection?.tunableRangeHz
-        val minHz = range?.start ?: (centerHz - spanHz / 2)
-        val maxHz = range?.endInclusive ?: (centerHz + spanHz / 2)
-        if ((range != null || (centerHz > 0 && spanHz > 0)) &&
-            (frequencyHz < minHz || frequencyHz > maxHz)
-        ) {
+        // Only the server-reported tunable range is authoritative. Before the
+        // connection reports it, the current waterfall span is just the display
+        // width and must not block a tune: the receiver can retune to it.
+        val range = connection?.tunableRangeHz ?: return null
+        if (frequencyHz < range.start || frequencyHz > range.endInclusive) {
             return String.format(
                 Locale.ROOT,
                 "%.3f MHz is outside this receiver's range (%.3f-%.3f MHz)",
                 frequencyHz / 1_000_000.0,
-                minHz / 1_000_000.0,
-                maxHz / 1_000_000.0,
+                range.start / 1_000_000.0,
+                range.endInclusive / 1_000_000.0,
             )
         }
         return null
