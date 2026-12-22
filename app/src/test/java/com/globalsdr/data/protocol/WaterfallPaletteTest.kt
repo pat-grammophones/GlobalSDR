@@ -2,6 +2,7 @@ package com.globalsdr.data.protocol
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WaterfallPaletteTest {
@@ -74,6 +75,28 @@ class WaterfallPaletteTest {
         val db60 = OpenWebRxProtocol.centidbToDb((-6000).toShort())
         assertEquals(128, WaterfallPalette.dbToByte(db60))
         assertEquals(navy, WaterfallPalette.colorForDb(db60))
+    }
+
+    @Test
+    fun paletteIsDarkBlueToBlueCyanToYellow() {
+        val navy = WaterfallPalette.colorForDb(-50f)
+        val blue = WaterfallPalette.colorForDb(-40f)
+        val cyan = WaterfallPalette.colorForDb(-30f)
+        val yellow = WaterfallPalette.colorForDb(-20f)
+        fun channels(c: Int) = listOf((c shr 16) and 0xff, (c shr 8) and 0xff, c and 0xff)
+        val (nr, ng, nb) = channels(navy)
+        val (br, bg, bb) = channels(blue)
+        val (cr, cg, cb) = channels(cyan)
+        val (yr, yg, yb) = channels(yellow)
+        assertTrue(nb > ng && ng > nr)          // dark blue
+        assertTrue(bb > bg && bg > br)          // blue
+        assertTrue(cb > cg && cg > cr)          // cyan
+        assertTrue(yr > yg && yg > yb)          // yellow
+        // Magnitude path follows the same sequence at its stops.
+        assertEquals(0xFF0B1A3A.toInt(), WaterfallPalette.colorForMagnitude(0))
+        assertEquals(0xFF2F5FC8.toInt(), WaterfallPalette.colorForMagnitude(85))
+        assertEquals(0xFF4FD8FF.toInt(), WaterfallPalette.colorForMagnitude(170))
+        assertEquals(0xFFFFD34A.toInt(), WaterfallPalette.colorForMagnitude(255))
     }
 
     @Test

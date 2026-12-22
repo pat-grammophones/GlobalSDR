@@ -6,10 +6,11 @@ package com.globalsdr.ui.receiver
 import android.util.Log
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,10 +36,14 @@ internal object SpectrumMapping {
     fun hzPerPx(spanHz: Long, widthPx: Int): Float =
         if (widthPx > 0) spanHz / widthPx.toFloat() else spanHz / FALLBACK_WIDTH_PX
 
-    /** Frequency at horizontal pixel [x] for a waterfall centred on [centerHz]. */
+    /** Frequency at horizontal pixel [x] for a waterfall centred on [centerHz].
+     * Left edge is the lowest frequency, right edge the highest, matching the
+     * spectrum trace, the ruler and the waterfall overlay.
+     */
     fun freqAt(centerHz: Long, spanHz: Long, widthPx: Int, x: Float): Long {
+        val w = if (widthPx > 0) widthPx else FALLBACK_WIDTH_PX.toInt()
         val hzPer = hzPerPx(spanHz, widthPx).toDouble()
-        return (centerHz - (x - widthPx / 2f) * hzPer).toLong()
+        return (centerHz + (x - w / 2f) * hzPer).toLong()
     }
 }
 
@@ -150,6 +155,8 @@ class ReceiverViewModel(
 
     val waterfallRows: SnapshotStateList<ByteArray> = mutableStateListOf()
     val waterfallTimes: SnapshotStateList<Long> = mutableStateListOf()
+    var waterfallVersion by mutableIntStateOf(0)
+        private set
 
     private var connection: SdrConnection? = null
     private var collectionJob: Job? = null
@@ -289,6 +296,7 @@ class ReceiverViewModel(
                 conn.waterfallFrames.collect { frame ->
                     waterfallRows.add(0, frame.bins.copyOf())
                     waterfallTimes.add(0, System.currentTimeMillis())
+                    waterfallVersion++
                     while (waterfallRows.size > 200) {
                         waterfallRows.removeAt(waterfallRows.lastIndex)
                         waterfallTimes.removeAt(waterfallTimes.lastIndex)

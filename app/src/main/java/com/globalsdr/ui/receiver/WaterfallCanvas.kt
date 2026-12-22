@@ -19,9 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.globalsdr.data.protocol.WaterfallPalette
 import com.globalsdr.domain.model.DemodMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -48,6 +53,7 @@ import kotlin.math.roundToInt
 @Composable
 fun WaterfallCanvas(
     rows: List<ByteArray>,
+    frameVersion: Int,
     centerHz: Long,
     spanHz: Long,
     onTune: (Long) -> Unit,
@@ -61,8 +67,20 @@ fun WaterfallCanvas(
     binsAreDb: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val bitmap = remember(rows, binsAreDb) { buildWaterfallBitmap(rows, binsAreDb) }
+    var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var widthPx by remember { mutableIntStateOf(0) }
+    val currentCenterHz by rememberUpdatedState(centerHz)
+    val currentSpanHz by rememberUpdatedState(spanHz)
+    val currentWidthPx by rememberUpdatedState(widthPx)
+
+    // Rebuild only when a new waterfall frame arrives; unrelated recompositions
+    // (sliders, status text) keep the current bitmap. Built off the UI thread.
+    LaunchedEffect(frameVersion, binsAreDb) {
+        val built = withContext(Dispatchers.Default) {
+            if (hasWaterfallData(rows)) buildWaterfallBitmap(rows, binsAreDb) else null
+        }
+        if (built != null) bitmap = built.asImageBitmap()
+    }
 
     Box(modifier = modifier) {
         Column(Modifier.fillMaxSize()) {
@@ -77,17 +95,15 @@ fun WaterfallCanvas(
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 var startX = down.position.x
                                 var startY = down.position.y
-                                var startCenter = centerHz
-                                var startSpan = spanHz
-                                var startWidth = widthPx
+                                var startCenter = currentCenterHz
+                                var startSpan = currentSpanHz
+                                var startWidth = currentWidthPx
                                 var startFine = fineTuning
                                 var dragging = false
                                 var horizontal = false
                                 var pinch = false
-                                var pinchStartDistance = 0f
-                                var pinchStartCenter = centerHz
-                                var pinchStartSpan = spanHz
-                                var pinchStartWidth = widthPx
+                                var pinchLastDistance = 0f
+                                var pinchAnchorHz = 0L
                                 var lastTapTime = 0L
                                 var lastTapX = 0f
                                 var lastTapY = 0f
@@ -109,6 +125,17 @@ fun WaterfallCanvas(
                                                 lastTapTime = now
                                                 lastTapX = down.position.x
                                                 lastTapY = down.position.y
+                                                // Single tap tunes to the frequency under
+                                                // the pointer. Left edge = lowest,
+                                                // right edge = highest (spectrum/ruler).
+                                                onTune(
+                                                    SpectrumMapping.freqAt(
+                                                        currentCenterHz,
+                                                        currentSpanHz,
+                                                        currentWidthPx,
+                                                        down.position.x,
+                                                    ),
+                                                )
                                             }
                                         }
                                         finished = true
@@ -123,20 +150,22 @@ fun WaterfallCanvas(
                                         val centroidX = (positions[0].x + positions[1].x) / 2f
                                         if (!pinch) {
                                             pinch = true
-                                            pinchStartDistance = distance
-                                            pinchStartCenter = centerHz
-                                            pinchStartSpan = spanHz
-                                            pinchStartWidth = widthPx
-                                        } else if (pinchStartDistance > 0f) {
-                                            val zoom = (distance / pinchStartDistance).toFloat()
-                                            if (zoom != 1f) {
-                                                onZoom(
-                                                    zoom,
-                                                    SpectrumMapping.freqAt(
-                                                        pinchStartCenter, pinchStartSpan, pinchStartWidth, centroidX,
-                                                    ),
-                                                )
-                                            }
+                                            // Keep the frequency under the initial
+                                            // centroid fixed while zooming.
+                                            pinchAnchorHz = SpectrumMapping.freqAt(
+                                                currentCenterHz,
+                                                currentSpanHz,
+                                                currentWidthPx,
+                                                centroidX,
+                                            )
+                                            pinchLastDistance = distance
+                                        } else if (pinchLastDistance > 0f) {
+                                            // Incremental factor relative to the previous
+                                            // pointer event. Applying the total distance
+                                            // ratio each time would compound the zoom.
+                                            val zoom = distance / pinchLastDistance
+                                            if (zoom != 1f) onZoom(zoom, pinchAnchorHz)
+                                            pinchLastDistance = distance
                                         }
                                         event.changes.forEach { it.consume() }
                                     } else {
@@ -145,9 +174,9 @@ fun WaterfallCanvas(
                                         // finger: re-anchor the drag to the current span/width
                                         // so the first post-pinch move is continuous.
                                         if (pinch) {
-                                            startCenter = centerHz
-                                            startSpan = spanHz
-                                            startWidth = widthPx
+                                            startCenter = currentCenterHz
+                                            startSpan = currentSpanHz
+                                            startWidth = currentWidthPx
                                             startFine = fineTuning
                                             startX = change.position.x
                                             startY = change.position.y
@@ -185,9 +214,7 @@ fun WaterfallCanvas(
                     val w = size.width
                     val h = size.height
                     drawRect(Color.Black)
-                    bitmap?.let {
-                        drawImage(image = it.asImageBitmap(), dstSize = IntSize(w.roundToInt(), h.roundToInt()))
-                    }
+                    bitmap?.let { drawImage(image = it, dstSize = IntSize(w.roundToInt(), h.roundToInt())) }
                     drawTuningOverlay(centerHz, spanHz, frequencyHz, filterBandwidthHz)
                     drawLine(Color(0x66FFFFFF), Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1f)
                 }
@@ -279,24 +306,33 @@ private fun rowValue(row: ByteArray, binsAreDb: Boolean): Float {
     return if (binsAreDb) WaterfallPalette.byteToDb(avg.toInt()) else avg
 }
 
+private fun hasWaterfallData(rows: List<ByteArray>): Boolean =
+    rows.any { row -> row.any { (it.toInt() and 0xff) != 0 } }
+
 private fun buildWaterfallBitmap(rows: List<ByteArray>, binsAreDb: Boolean): Bitmap? {
     if (rows.isEmpty()) return null
     val width = 512
     val height = 200
-    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    // Build a 256-entry colour table once, then fill an IntArray and hand the
+    // whole bitmap to the GPU with one bulk setPixels call (no setPixel loop).
+    val colors = IntArray(256) { i ->
+        val v = i and 0xff
+        if (binsAreDb) WaterfallPalette.colorForDb(WaterfallPalette.byteToDb(v))
+        else WaterfallPalette.colorForMagnitude(v)
+    }
+    val pixels = IntArray(width * height)
     for (y in 0 until height) {
-        val row = rows.getOrNull(y) ?: continue
+        val row = rows.getOrNull(y)
+        if (row == null || row.isEmpty()) continue
+        val rowStart = y * width
+        val rowSize = row.size
         for (x in 0 until width) {
-            val idx = (x * row.size / width).coerceIn(0, row.size - 1)
-            val v = row[idx].toInt() and 0xff
-            val color = if (binsAreDb) {
-                WaterfallPalette.colorForDb(WaterfallPalette.byteToDb(v))
-            } else {
-                WaterfallPalette.colorForMagnitude(v)
-            }
-            bmp.setPixel(x, y, color)
+            val idx = (x * rowSize / width).coerceIn(0, rowSize - 1)
+            pixels[rowStart + x] = colors[row[idx].toInt() and 0xff]
         }
     }
+    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    bmp.setPixels(pixels, 0, width, 0, 0, width, height)
     return bmp
 }
 

@@ -121,6 +121,7 @@ fun ReceiverScreen(
                             Box(Modifier.fillMaxWidth().weight(1f)) {
                                 WaterfallCanvas(
                                     rows = viewModel.waterfallRows.toList(),
+                                    frameVersion = viewModel.waterfallVersion,
                                     centerHz = viewModel.centerHz,
                                     spanHz = viewModel.spanHz,
                                     onTune = { viewModel.tune(it, viewModel.mode) },

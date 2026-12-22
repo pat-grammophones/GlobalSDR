@@ -55,6 +55,19 @@ internal fun spectrumDbY(db: Float, h: Float): Float {
     return h * (1f - t)
 }
 
+/** Small downward offset for the trace only; ticks/labels stay on the grid. */
+internal const val SPECTRUM_TRACE_OFFSET_PX = 5f
+
+internal fun spectrumTraceY(relDb: Float, h: Float): Float =
+    spectrumY(relDb, h) + SPECTRUM_TRACE_OFFSET_PX
+
+internal fun spectrumTraceDbY(db: Float, h: Float): Float =
+    spectrumDbY(db, h) + SPECTRUM_TRACE_OFFSET_PX
+
+/** Label position: one mapping, never height * mappedY. */
+internal fun spectrumLabelY(db: Float, h: Float, signed: Boolean): Float =
+    if (signed) spectrumDbY(db, h) else spectrumY(db, h)
+
 @Composable
 fun SpectrumCanvas(
     bins: ByteArray?,
@@ -95,10 +108,10 @@ fun SpectrumCanvas(
                 signed != null && signed.size > 1 -> {
                     val n = signed.size
                     var prevX = spectrumX(0, n, w)
-                    var prevY = spectrumDbY(signed[0].toFloat() / 100f, h)
+                    var prevY = spectrumTraceDbY(signed[0].toFloat() / 100f, h)
                     for (i in 1 until n) {
                         val x = spectrumX(i, n, w)
-                        val y = spectrumDbY(signed[i].toFloat() / 100f, h)
+                        val y = spectrumTraceDbY(signed[i].toFloat() / 100f, h)
                         drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
                         prevX = x
                         prevY = y
@@ -107,10 +120,10 @@ fun SpectrumCanvas(
                 bins != null && bins.size > 1 -> {
                     val n = bins.size
                     var prevX = spectrumX(0, n, w)
-                    var prevY = spectrumY(relativeDb(bins[0].toInt()), h)
+                    var prevY = spectrumTraceY(relativeDb(bins[0].toInt()), h)
                     for (i in 1 until n) {
                         val x = spectrumX(i, n, w)
-                        val y = spectrumY(relativeDb(bins[i].toInt()), h)
+                        val y = spectrumTraceY(relativeDb(bins[i].toInt()), h)
                         drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
                         prevX = x
                         prevY = y
@@ -135,7 +148,7 @@ fun SpectrumCanvas(
         val labelW = with(density) { 40.dp.toPx() }
         val labelPad = with(density) { 4.dp.toPx() }
         for (db in ticks) {
-            val y = heightPx * if (signed != null) spectrumDbY(db, heightPx.toFloat()) else spectrumY(db, heightPx.toFloat())
+            val y = spectrumLabelY(db, heightPx.toFloat(), signed != null)
             Box(
                 modifier = Modifier
                     .offset { IntOffset((widthPx - labelW - labelPad).roundToInt(), (y - 7f).roundToInt()) }
@@ -153,7 +166,8 @@ fun SpectrumCanvas(
         }
 
         Text(
-            text = if (signed != null) "dB" else "dB rel. (0-based)",
+            // Single axis label; the per-tick boxes above carry numeric values.
+            text = if (signed != null) "dB" else "dB rel.",
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 7.sp,
             modifier = Modifier
