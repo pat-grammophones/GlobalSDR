@@ -95,6 +95,7 @@ fun SpectrumCanvas(
     // otherwise waterfall frames would recompose the spectrum canvas.
     val bins = if (signed == null) viewModel.waterfallRows.firstOrNull() else null
     val ticks = if (signed != null) SPECTRUM_DB_TICKS else SPECTRUM_TICKS
+    val offset = viewModel.displayOffsetDb
 
     Box(modifier = modifier) {
         Canvas(Modifier.fillMaxSize().onSizeChanged {
@@ -103,15 +104,38 @@ fun SpectrumCanvas(
             }) {
             val w = size.width
             val h = size.height
+            if (signed != null) {
+                val arr = signed
+                var mn = Int.MAX_VALUE
+                var mx = Int.MIN_VALUE
+                for (v in arr) {
+                    val vi = v.toInt()
+                    if (vi < mn) mn = vi
+                    if (vi > mx) mx = vi
+                }
+                android.util.Log.d("SpectrumDraw", "signed n=${arr.size} min=$mn max=$mx first=${arr.take(8).toList()} y0=${spectrumTraceDbY(arr[0].toFloat() / 100f, h)} y4000=${spectrumTraceDbY(arr[4000].toFloat() / 100f, h)} y8000=${spectrumTraceDbY(arr[8000].toFloat() / 100f, h)} h=$h")
+            } else if (bins != null) {
+                val arr = bins
+                var mn = Int.MAX_VALUE
+                var mx = Int.MIN_VALUE
+                for (v in arr) {
+                    val vi = v.toInt()
+                    if (vi < mn) mn = vi
+                    if (vi > mx) mx = vi
+                }
+                android.util.Log.d("SpectrumDraw", "fallback n=${arr.size} min=$mn max=$mx first=${arr.take(8).toList()}")
+            }
             drawRect(Color(0xFF0B0E13))
 
             for (db in ticks) {
-                val y = if (signed != null) spectrumDbY(db, h) else spectrumY(db, h)
+                val shown = db + offset
+                val y = if (signed != null) spectrumDbY(shown, h) else spectrumY(shown.coerceIn(0f, MAX_REL_DB), h)
                 drawLine(Color(0x22FFFFFF), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
             }
 
             for (db in ticks) {
-                val y = if (signed != null) spectrumDbY(db, h) else spectrumY(db, h)
+                val shown = db + offset
+                val y = if (signed != null) spectrumDbY(shown, h) else spectrumY(shown.coerceIn(0f, MAX_REL_DB), h)
                 drawLine(Color(0xAAFFFFFF), Offset(w - 12f, y), Offset(w, y), strokeWidth = 1f)
             }
 
@@ -121,7 +145,7 @@ fun SpectrumCanvas(
                     val path = tracePath(
                         n,
                         { spectrumX(it, n, w) },
-                        { spectrumTraceDbY(signed[it].toFloat() / 100f, h) },
+                        { spectrumTraceDbY(signed[it].toFloat() / 100f + offset, h) },
                     )
                     drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
@@ -130,7 +154,7 @@ fun SpectrumCanvas(
                     val path = tracePath(
                         n,
                         { spectrumX(it, n, w) },
-                        { spectrumTraceY(relativeDb(bins[it].toInt()), h) },
+                        { spectrumTraceY((relativeDb(bins[it].toInt()) + offset).coerceIn(0f, MAX_REL_DB), h) },
                     )
                     drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
@@ -153,7 +177,8 @@ fun SpectrumCanvas(
         val labelW = with(density) { 40.dp.toPx() }
         val labelPad = with(density) { 4.dp.toPx() }
         for (db in ticks) {
-            val y = spectrumLabelY(db, heightPx.toFloat(), signed != null)
+            val shown = db + offset
+            val y = spectrumLabelY(shown, heightPx.toFloat(), signed != null)
             Box(
                 modifier = Modifier
                     .offset { IntOffset((widthPx - labelW - labelPad).roundToInt(), (y - 7f).roundToInt()) }
@@ -162,7 +187,7 @@ fun SpectrumCanvas(
                     .padding(horizontal = 2.dp),
             ) {
                 Text(
-                    text = if (db == 0f) "0" else "${db.toInt()}",
+                    text = if (shown == 0f) "0" else "${shown.toInt()}",
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 7.sp,
                     textAlign = TextAlign.End,

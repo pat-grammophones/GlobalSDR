@@ -73,13 +73,14 @@ fun WaterfallCanvas(
     // Rebuild only when a new waterfall frame or receiver change arrives;
     // unrelated recompositions (sliders, status text) keep the current bitmap.
     // A reset starts blank, so switching receivers never shows the old waterfall.
-    LaunchedEffect(viewModel.waterfallVersion, viewModel.waterfallReset, binsAreDb) {
+    LaunchedEffect(viewModel.waterfallVersion, viewModel.waterfallReset, binsAreDb, viewModel.displayOffsetDb) {
         if (viewModel.waterfallReset != lastReset) {
             lastReset = viewModel.waterfallReset
             bitmap = null
         }
+        val snapshot = rows.toList()
         val built = withContext(Dispatchers.Default) {
-            if (hasWaterfallData(rows)) buildWaterfallBitmap(rows, binsAreDb) else null
+            if (hasWaterfallData(snapshot)) buildWaterfallBitmap(snapshot, binsAreDb, viewModel.displayOffsetDb) else null
         }
         if (built != null) bitmap = built.asImageBitmap()
     }
@@ -239,7 +240,7 @@ fun WaterfallCanvas(
 private fun hasWaterfallData(rows: List<ByteArray>): Boolean =
     rows.any { row -> row.any { (it.toInt() and 0xff) != 0 } }
 
-private fun buildWaterfallBitmap(rows: List<ByteArray>, binsAreDb: Boolean): Bitmap? {
+private fun buildWaterfallBitmap(rows: List<ByteArray>, binsAreDb: Boolean, offsetDb: Float): Bitmap? {
     if (rows.isEmpty()) return null
     val width = 512
     val height = 200
@@ -247,7 +248,7 @@ private fun buildWaterfallBitmap(rows: List<ByteArray>, binsAreDb: Boolean): Bit
     // whole bitmap to the GPU with one bulk setPixels call (no setPixel loop).
     val colors = IntArray(256) { i ->
         val v = i and 0xff
-        if (binsAreDb) WaterfallPalette.colorForDb(WaterfallPalette.byteToDb(v))
+        if (binsAreDb) WaterfallPalette.colorForDb(WaterfallPalette.byteToDb(v) + offsetDb)
         else WaterfallPalette.colorForMagnitude(v)
     }
     val pixels = IntArray(width * height)
@@ -273,6 +274,7 @@ fun WaterfallLegend(
 ) {
     Canvas(modifier.fillMaxSize()) {
         val binsAreDb = viewModel.waterfallBinsAreDb
+        val offsetDb = viewModel.displayOffsetDb
         val w = size.width
         val h = size.height
         val steps = 32
@@ -280,7 +282,7 @@ fun WaterfallLegend(
             val v = i * 255 / (steps - 1)
             val color = if (binsAreDb) {
                 // -60..-10 dB: shows the -50/-40/-30/-20 stops and their neighbours.
-                val db = -60f + (v / 255f) * 50f
+                val db = -60f + (v / 255f) * 50f + offsetDb
                 Color(WaterfallPalette.colorForDb(db))
             } else {
                 Color(WaterfallPalette.colorForMagnitude(v))

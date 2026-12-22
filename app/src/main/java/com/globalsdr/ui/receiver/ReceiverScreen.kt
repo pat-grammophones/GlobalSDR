@@ -56,6 +56,7 @@ private fun WaterfallPanel(
     fineTuning: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    android.util.Log.d("WaterfallPanel", "composed spectrum=${viewModel.spectrumFrame != null} rows=${viewModel.waterfallRows.size}")
     Column(Modifier.fillMaxSize()) {
         SpectrumCanvas(
             viewModel = viewModel,
@@ -180,13 +181,17 @@ fun ReceiverScreen(
                 noiseReduction = viewModel.noiseReduction,
                 noiseBlanker = viewModel.noiseBlanker,
                 attenuation = viewModel.attenuation,
-                agc = viewModel.agc,
+                gainMode = viewModel.gainMode,
+                gain = viewModel.gain,
+                displayOffsetDb = viewModel.displayOffsetDb,
                 onVolumeChange = viewModel::changeVolume,
                 onSquelchChange = viewModel::changeSquelch,
                 onNoiseReductionChange = viewModel::changeNoiseReduction,
                 onNoiseBlankerChange = viewModel::changeNoiseBlanker,
                 onAttenuationChange = viewModel::changeAttenuation,
-                onAgcChange = viewModel::changeAgc,
+                onGainModeChange = viewModel::changeGainMode,
+                onGainChange = viewModel::changeGain,
+                onDisplayOffsetChange = viewModel::changeDisplayOffset,
                 modifier = Modifier.fillMaxWidth(),
             )
             viewModel.frequencyMessage?.let { msg ->

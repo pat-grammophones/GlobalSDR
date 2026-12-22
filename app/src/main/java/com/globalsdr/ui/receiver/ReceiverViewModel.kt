@@ -16,6 +16,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.globalsdr.audio.AudioControl
+import com.globalsdr.audio.GainMode
 import com.globalsdr.audio.PlaybackEngine
 import com.globalsdr.data.frequency.FrequencyEntry
 import com.globalsdr.data.frequency.FrequencyRepository
@@ -172,7 +173,11 @@ class ReceiverViewModel(
         private set
     var attenuation by mutableStateOf(AudioControl.attenuation)
         private set
-    var agc by mutableStateOf(AudioControl.agc)
+    var gainMode by mutableStateOf(if (AudioControl.agc) GainMode.AUTO else GainMode.MANUAL)
+        private set
+    var gain by mutableStateOf(AudioControl.gain)
+        private set
+    var displayOffsetDb by mutableStateOf(0f)
         private set
 
     val waterfallRows: SnapshotStateList<ByteArray> = mutableStateListOf()
@@ -403,9 +408,20 @@ class ReceiverViewModel(
         AudioControl.attenuation = attenuation
     }
 
-    fun changeAgc(enabled: Boolean) {
-        agc = enabled
-        AudioControl.agc = enabled
+    fun changeGain(value: Float) {
+        gain = value.coerceIn(0.5f, 2f)
+        AudioControl.gain = gain
+        AudioControl.agc = false
+        gainMode = GainMode.MANUAL
+    }
+
+    fun changeGainMode(mode: GainMode) {
+        gainMode = mode
+        AudioControl.agc = mode == GainMode.AUTO
+    }
+
+    fun changeDisplayOffset(db: Float) {
+        displayOffsetDb = db.coerceIn(-24f, 24f)
     }
 
     fun stop() {

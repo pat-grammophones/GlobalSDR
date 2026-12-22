@@ -20,7 +20,8 @@ class RadioProcessor {
 
     fun process(chunk: ByteArray): ByteArray {
         if (chunk.size < 2) return chunk
-        if (AudioControl.noiseReduction == 0 && !AudioControl.noiseBlanker && !AudioControl.agc && AudioControl.attenuation == 0) {
+        val gain = if (AudioControl.agc) 1f else AudioControl.gain
+        if (AudioControl.noiseReduction == 0 && !AudioControl.noiseBlanker && !AudioControl.agc && AudioControl.attenuation == 0 && gain == 1f) {
             return chunk
         }
         val n = chunk.size / 2
@@ -32,8 +33,9 @@ class RadioProcessor {
         if (AudioControl.agc) applyAgc(samples)
 
         val attenuation = 1f - AudioControl.attenuation / 100f
-        if (attenuation != 1f) {
-            for (i in samples.indices) samples[i] *= attenuation
+        val effective = attenuation * gain
+        if (effective != 1f) {
+            for (i in samples.indices) samples[i] *= effective
         }
 
         for (i in 0 until n) writeSample(chunk, i, samples[i])
