@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -109,6 +110,9 @@ fun FrequencyRuler(
             val h = size.height
             drawRect(Color(0xFF0B0E13))
             if (ticks.majorHz > 0) {
+                val majorTicks = Path()
+                val mediumTicks = Path()
+                val minorTicks = Path()
                 var f = ((leftHz + ticks.minorHz - 1) / ticks.minorHz) * ticks.minorHz
                 while (f <= rightHz) {
                     val isMajor = f % ticks.majorHz == 0L
@@ -119,14 +123,18 @@ fun FrequencyRuler(
                         isMedium -> 6f
                         else -> 3f
                     }
-                    val argb = when {
-                        isMajor -> 0xAAFFFFFF
-                        isMedium -> 0x88FFFFFF
-                        else -> 0x55FFFFFF
+                    val target = when {
+                        isMajor -> majorTicks
+                        isMedium -> mediumTicks
+                        else -> minorTicks
                     }
-                    drawLine(Color(argb), Offset(x, h - length), Offset(x, h), strokeWidth = if (isMajor) 1.5f else 1f)
+                    target.moveTo(x, h - length)
+                    target.lineTo(x, h)
                     f += ticks.minorHz
                 }
+                drawPath(majorTicks, Color(0xAAFFFFFF), style = Stroke(width = 1.5f))
+                drawPath(mediumTicks, Color(0x88FFFFFF), style = Stroke(width = 1f))
+                drawPath(minorTicks, Color(0x55FFFFFF), style = Stroke(width = 1f))
 
                 val fx = ((frequencyHz - leftHz) * w / spanHz).toFloat()
                 if (frequencyHz >= leftHz && frequencyHz <= rightHz) {

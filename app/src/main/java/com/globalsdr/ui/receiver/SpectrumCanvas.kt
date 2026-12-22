@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -68,21 +70,30 @@ internal fun spectrumTraceDbY(db: Float, h: Float): Float =
 internal fun spectrumLabelY(db: Float, h: Float, signed: Boolean): Float =
     if (signed) spectrumDbY(db, h) else spectrumY(db, h)
 
+private fun tracePath(n: Int, x: (Int) -> Float, y: (Int) -> Float): Path {
+    val path = Path()
+    if (n <= 0) return path
+    path.moveTo(x(0), y(0))
+    for (i in 1 until n) path.lineTo(x(i), y(i))
+    return path
+}
+
 @Composable
 fun SpectrumCanvas(
-    bins: ByteArray?,
+    viewModel: ReceiverViewModel,
     centerHz: Long,
     spanHz: Long,
     frequencyHz: Long,
     modifier: Modifier = Modifier,
-    /** Signed OpenWebRX FFT values in centi-dB (e.g. -6812 = -68.12 dB); preferred over [bins]. */
-    spectrumCentidB: ShortArray? = null,
 ) {
     var heightPx by remember { mutableIntStateOf(0) }
     var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val leftHz = centerHz - spanHz / 2
-    val signed = spectrumCentidB
+    val signed = viewModel.spectrumFrame?.binsCentidB
+    // Only read the waterfall rows when there is no signed spectrum frame;
+    // otherwise waterfall frames would recompose the spectrum canvas.
+    val bins = if (signed == null) viewModel.waterfallRows.firstOrNull() else null
     val ticks = if (signed != null) SPECTRUM_DB_TICKS else SPECTRUM_TICKS
 
     Box(modifier = modifier) {
@@ -107,27 +118,21 @@ fun SpectrumCanvas(
             when {
                 signed != null && signed.size > 1 -> {
                     val n = signed.size
-                    var prevX = spectrumX(0, n, w)
-                    var prevY = spectrumTraceDbY(signed[0].toFloat() / 100f, h)
-                    for (i in 1 until n) {
-                        val x = spectrumX(i, n, w)
-                        val y = spectrumTraceDbY(signed[i].toFloat() / 100f, h)
-                        drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
-                        prevX = x
-                        prevY = y
-                    }
+                    val path = tracePath(
+                        n,
+                        { spectrumX(it, n, w) },
+                        { spectrumTraceDbY(signed[it].toFloat() / 100f, h) },
+                    )
+                    drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
                 bins != null && bins.size > 1 -> {
                     val n = bins.size
-                    var prevX = spectrumX(0, n, w)
-                    var prevY = spectrumTraceY(relativeDb(bins[0].toInt()), h)
-                    for (i in 1 until n) {
-                        val x = spectrumX(i, n, w)
-                        val y = spectrumTraceY(relativeDb(bins[i].toInt()), h)
-                        drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
-                        prevX = x
-                        prevY = y
-                    }
+                    val path = tracePath(
+                        n,
+                        { spectrumX(it, n, w) },
+                        { spectrumTraceY(relativeDb(bins[it].toInt()), h) },
+                    )
+                    drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
             }
 

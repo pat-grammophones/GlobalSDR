@@ -12,11 +12,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +35,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.globalsdr.data.protocol.WaterfallPalette
@@ -52,9 +48,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun WaterfallCanvas(
-    rows: List<ByteArray>,
-    frameVersion: Int,
-    waterfallReset: Int,
+    viewModel: ReceiverViewModel,
     centerHz: Long,
     spanHz: Long,
     onTune: (Long) -> Unit,
@@ -65,7 +59,6 @@ fun WaterfallCanvas(
     fineTuning: Boolean,
     frequencyHz: Long,
     filterBandwidthHz: Int = 0,
-    binsAreDb: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -74,13 +67,15 @@ fun WaterfallCanvas(
     val currentCenterHz by rememberUpdatedState(centerHz)
     val currentSpanHz by rememberUpdatedState(spanHz)
     val currentWidthPx by rememberUpdatedState(widthPx)
+    val rows = viewModel.waterfallRows
+    val binsAreDb = viewModel.waterfallBinsAreDb
 
     // Rebuild only when a new waterfall frame or receiver change arrives;
     // unrelated recompositions (sliders, status text) keep the current bitmap.
     // A reset starts blank, so switching receivers never shows the old waterfall.
-    LaunchedEffect(waterfallReset, frameVersion, binsAreDb) {
-        if (waterfallReset != lastReset) {
-            lastReset = waterfallReset
+    LaunchedEffect(viewModel.waterfallVersion, viewModel.waterfallReset, binsAreDb) {
+        if (viewModel.waterfallReset != lastReset) {
+            lastReset = viewModel.waterfallReset
             bitmap = null
         }
         val built = withContext(Dispatchers.Default) {
@@ -232,67 +227,6 @@ fun WaterfallCanvas(
 
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .fillMaxHeight()
-                .width(112.dp)
-                .background(Color(0x33000000).copy(alpha = 0.22f)),
-        ) {
-            Row(Modifier.fillMaxSize()) {
-                Canvas(Modifier.weight(1f).fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val n = rows.size
-                    if (n > 1) {
-                        var prevX = 0f
-                        var prevY = 0f
-                        for (i in 0 until n) {
-                            val value = rowValue(rows[i], binsAreDb)
-                            val t = if (binsAreDb) {
-                                ((value - WaterfallPalette.DB_MIN) /
-                                    (WaterfallPalette.DB_MAX - WaterfallPalette.DB_MIN)).coerceIn(0f, 1f)
-                            } else {
-                                (value / 255f).coerceIn(0f, 1f)
-                            }
-                            val x = 10f + t * (w - 20f)
-                            val y = h * i / (n - 1)
-                            if (i == 0) {
-                                prevX = x
-                                prevY = y
-                            } else {
-                                drawLine(Color(0xFF8CF3FF), Offset(prevX, prevY), Offset(x, y), strokeWidth = 1.5f)
-                                prevX = x
-                                prevY = y
-                            }
-                        }
-                    }
-                    // No vertical axes: they were the artificial right-edge lines.
-                }
-                Column(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .fillMaxHeight()
-                        .padding(start = 2.dp),
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    if (binsAreDb) {
-                        var db = -120
-                        while (db <= 0) {
-                            Text(text = "$db", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, textAlign = TextAlign.Center)
-                            db += 20
-                        }
-                    } else {
-                        var v = 0
-                        while (v <= 255) {
-                            Text(text = "$v", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, textAlign = TextAlign.Center)
-                            v += 32
-                        }
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(6.dp)
                 .background(Color(0x99000000)),
@@ -300,17 +234,6 @@ fun WaterfallCanvas(
             Text(String.format(Locale.US, "%.6f MHz", frequencyHz / 1_000_000.0), color = Color.White, fontSize = 12.sp)
         }
     }
-}
-
-private fun rowAverage(row: ByteArray): Float {
-    var sum = 0L
-    for (b in row) sum += (b.toInt() and 0xff)
-    return sum.toFloat() / row.size.coerceAtLeast(1)
-}
-
-private fun rowValue(row: ByteArray, binsAreDb: Boolean): Float {
-    val avg = rowAverage(row)
-    return if (binsAreDb) WaterfallPalette.byteToDb(avg.toInt()) else avg
 }
 
 private fun hasWaterfallData(rows: List<ByteArray>): Boolean =
@@ -344,8 +267,12 @@ private fun buildWaterfallBitmap(rows: List<ByteArray>, binsAreDb: Boolean): Bit
 }
 
 @Composable
-fun WaterfallLegend(modifier: Modifier = Modifier, binsAreDb: Boolean = true) {
+fun WaterfallLegend(
+    viewModel: ReceiverViewModel,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier.fillMaxSize()) {
+        val binsAreDb = viewModel.waterfallBinsAreDb
         val w = size.width
         val h = size.height
         val steps = 32

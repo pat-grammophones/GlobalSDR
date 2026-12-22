@@ -50,6 +50,49 @@ import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrProtocol
 import com.globalsdr.domain.model.SdrReceiver
 
+@Composable
+private fun WaterfallPanel(
+    viewModel: ReceiverViewModel,
+    fineTuning: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(Modifier.fillMaxSize()) {
+        SpectrumCanvas(
+            viewModel = viewModel,
+            centerHz = viewModel.centerHz,
+            spanHz = viewModel.spanHz,
+            frequencyHz = viewModel.frequency,
+            modifier = Modifier.fillMaxWidth().height(96.dp),
+        )
+        Column(Modifier.fillMaxWidth().weight(1f)) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                WaterfallCanvas(
+                    viewModel = viewModel,
+                    centerHz = viewModel.centerHz,
+                    spanHz = viewModel.spanHz,
+                    onTune = { viewModel.tune(it, viewModel.mode) },
+                    onPan = { viewModel.panAndTune(it) },
+                    onPanEnd = { viewModel.finishPan() },
+                    fineTuning = fineTuning,
+                    onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
+                    onCenterStrongest = {
+                        viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
+                    },
+                    frequencyHz = viewModel.frequency,
+                    filterBandwidthHz = filterBandwidthHz(viewModel.mode),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            FrequencyRuler(
+                centerHz = viewModel.centerHz,
+                spanHz = viewModel.spanHz,
+                frequencyHz = viewModel.frequency,
+                modifier = Modifier.fillMaxWidth().height(32.dp),
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReceiverScreen(
@@ -108,48 +151,10 @@ fun ReceiverScreen(
                 )
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    Column(Modifier.fillMaxSize()) {
-                        SpectrumCanvas(
-                            bins = viewModel.waterfallRows.firstOrNull(),
-                            spectrumCentidB = viewModel.spectrumFrame?.binsCentidB,
-                            centerHz = viewModel.centerHz,
-                            spanHz = viewModel.spanHz,
-                            frequencyHz = viewModel.frequency,
-                            modifier = Modifier.fillMaxWidth().height(96.dp),
-                        )
-                        Column(Modifier.fillMaxWidth().weight(1f)) {
-                            Box(Modifier.fillMaxWidth().weight(1f)) {
-                                WaterfallCanvas(
-                                    rows = viewModel.waterfallRows.toList(),
-                                    frameVersion = viewModel.waterfallVersion,
-                                    waterfallReset = viewModel.waterfallReset,
-                                    centerHz = viewModel.centerHz,
-                                    spanHz = viewModel.spanHz,
-                                    onTune = { viewModel.tune(it, viewModel.mode) },
-                                    onPan = { viewModel.panAndTune(it) },
-                                    onPanEnd = { viewModel.finishPan() },
-                                    fineTuning = fineTuning,
-                                    onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
-                                    onCenterStrongest = {
-                                        viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
-                                    },
-                                    frequencyHz = viewModel.frequency,
-                                    filterBandwidthHz = filterBandwidthHz(viewModel.mode),
-                                    binsAreDb = viewModel.waterfallBinsAreDb,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                            FrequencyRuler(
-                                centerHz = viewModel.centerHz,
-                                spanHz = viewModel.spanHz,
-                                frequencyHz = viewModel.frequency,
-                                modifier = Modifier.fillMaxWidth().height(32.dp),
-                            )
-                        }
-                    }
+                    WaterfallPanel(viewModel, fineTuning, modifier = Modifier.fillMaxSize())
                 }
                 WaterfallLegend(
-                    binsAreDb = viewModel.waterfallBinsAreDb,
+                    viewModel = viewModel,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
