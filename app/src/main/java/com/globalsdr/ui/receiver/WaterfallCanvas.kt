@@ -263,8 +263,32 @@ private fun buildWaterfallBitmap(rows: List<ByteArray>, binsAreDb: Boolean, offs
         }
     }
     val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    medianFilter(pixels, width, height)
     bmp.setPixels(pixels, 0, width, 0, 0, width, height)
     return bmp
+}
+
+private fun medianFilter(pixels: IntArray, width: Int, height: Int) {
+    val out = pixels.copyOf()
+    for (y in 1 until height - 1) {
+        for (x in 1 until width - 1) {
+            val i = y * width + x
+            val rs = IntArray(9)
+            val gs = IntArray(9)
+            val bs = IntArray(9)
+            var k = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                val c = pixels[i + dy * width + dx]
+                rs[k] = (c ushr 16) and 0xFF
+                gs[k] = (c ushr 8) and 0xFF
+                bs[k] = c and 0xFF
+                k++
+            }
+            rs.sort(); gs.sort(); bs.sort()
+            out[i] = (0xFF shl 24) or (rs[4] shl 16) or (gs[4] shl 8) or bs[4]
+        }
+    }
+    System.arraycopy(out, 0, pixels, 0, pixels.size)
 }
 
 @Composable

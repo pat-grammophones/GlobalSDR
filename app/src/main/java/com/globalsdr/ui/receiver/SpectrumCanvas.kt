@@ -27,7 +27,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private fun suppressSpikes(values: FloatArray, threshold: Float = 25f): FloatArray {
+    val out = values.copyOf()
+    for (i in values.indices) {
+        val lo = (i - 2).coerceAtLeast(0)
+        val hi = (i + 2).coerceAtMost(values.lastIndex)
+        val window = values.slice(lo..hi).sorted()
+        val median = window[window.size / 2]
+        if (abs(values[i] - median) > threshold) out[i] = median
+    }
+    return out
+}
 
 internal const val MAX_REL_DB = 50f
 
@@ -142,19 +155,21 @@ fun SpectrumCanvas(
             when {
                 signed != null && signed.size > 1 -> {
                     val n = signed.size
+                    val trace = suppressSpikes(FloatArray(n) { signed[it].toFloat() / 100f + offset })
                     val path = tracePath(
                         n,
                         { spectrumX(it, n, w) },
-                        { spectrumTraceDbY(signed[it].toFloat() / 100f + offset, h) },
+                        { spectrumTraceDbY(trace[it], h) },
                     )
                     drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
                 bins != null && bins.size > 1 -> {
                     val n = bins.size
+                    val trace = suppressSpikes(FloatArray(n) { (relativeDb(bins[it].toInt()) + offset).coerceIn(0f, MAX_REL_DB) })
                     val path = tracePath(
                         n,
                         { spectrumX(it, n, w) },
-                        { spectrumTraceY((relativeDb(bins[it].toInt()) + offset).coerceIn(0f, MAX_REL_DB), h) },
+                        { spectrumTraceY(trace[it], h) },
                     )
                     drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
