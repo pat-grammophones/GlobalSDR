@@ -204,6 +204,13 @@ class ReceiverViewModel(
     var waterfallReset by mutableIntStateOf(0)
         private set
 
+    // The waterfall is displayed on a fixed 20 rows/s cadence. Servers often
+    // send fewer rows (this one ~16/s), so missing rows are filled with blended
+    // rows between the previous and new real row instead of stalling the scroll.
+    private var lastWaterfallRow: ByteArray? = null
+    private var lastWaterfallTime = 0L
+    private var waterfallAccMs = 0L
+
     private var connection: SdrConnection? = null
     private var collectionJob: Job? = null
     private var targetHash: String? = null
@@ -228,6 +235,9 @@ class ReceiverViewModel(
         waterfallTimes.clear()
         waterfallVersion = 0
         waterfallReset++
+        lastWaterfallRow = null
+        lastWaterfallTime = 0L
+        waterfallAccMs = 0L
         frequency = receiver.defaultFrequencyHz ?: frequency
         mode = receiver.defaultMode ?: mode
         receiver.squelch?.let { applySquelch(it, userSet = true) }
@@ -350,8 +360,25 @@ class ReceiverViewModel(
             launch { conn.spectrumFrames.collect { frame -> spectrumFrame = frame } }
             launch {
                 conn.waterfallFrames.collect { frame ->
-                    waterfallRows.add(0, frame.bins.copyOf())
-                    waterfallTimes.add(0, System.currentTimeMillis())
+                    val row = frame.bins.copyOf()
+                    val now = System.currentTimeMillis()
+                    val previous = lastWaterfallRow
+                    val previousTime = lastWaterfallTime
+                    lastWaterfallRow = row
+                    lastWaterfallTime = now
+                    waterfallRows.add(0, row)
+                    waterfallTimes.add(0, now)
+                    if (previous != null) {
+                        waterfallAccMs += (now - previousTime).coerceAtLeast(0L)
+                        val slots = (waterfallAccMs / WATERFALL_INTERVAL_MS).toInt()
+                        waterfallAccMs -= slots * WATERFALL_INTERVAL_MS
+                        val blends = (slots - 1).coerceIn(0, 8)
+                        for (i in 1..blends) {
+                            val f = i.toFloat() / (blends + 1)
+                            waterfallRows.add(i, blendWaterfallRows(previous, row, f))
+                            waterfallTimes.add(i, previousTime + ((now - previousTime) * f).toLong())
+                        }
+                    }
                     waterfallVersion++
                     while (waterfallRows.size > 200) {
                         waterfallRows.removeAt(waterfallRows.lastIndex)
@@ -527,4 +554,17 @@ class ReceiverViewModel(
         stop()
         super.onCleared()
     }
+}
+
+private const val WATERFALL_INTERVAL_MS = 50L // 20 rows per second
+
+private fun blendWaterfallRows(newer: ByteArray, older: ByteArray, f: Float): ByteArray {
+    val n = minOf(newer.size, older.size)
+    val out = ByteArray(n)
+    for (i in 0 until n) {
+        val a = newer[i].toInt() and 0xff
+        val b = older[i].toInt() and 0xff
+        out[i] = (a * (1f - f) + b * f).toInt().toByte()
+    }
+    return out
 }
