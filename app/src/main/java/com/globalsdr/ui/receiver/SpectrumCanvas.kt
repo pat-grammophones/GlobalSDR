@@ -117,17 +117,7 @@ fun SpectrumCanvas(
             }) {
             val w = size.width
             val h = size.height
-            if (signed != null) {
-                val arr = signed
-                var mn = Int.MAX_VALUE
-                var mx = Int.MIN_VALUE
-                for (v in arr) {
-                    val vi = v.toInt()
-                    if (vi < mn) mn = vi
-                    if (vi > mx) mx = vi
-                }
-                android.util.Log.d("SpectrumDraw", "signed n=${arr.size} min=$mn max=$mx first=${arr.take(8).toList()} y0=${spectrumTraceDbY(arr[0].toFloat() / 100f, h)} y4000=${spectrumTraceDbY(arr[4000].toFloat() / 100f, h)} y8000=${spectrumTraceDbY(arr[8000].toFloat() / 100f, h)} h=$h")
-            } else if (bins != null) {
+            if (bins != null) {
                 val arr = bins
                 var mn = Int.MAX_VALUE
                 var mx = Int.MIN_VALUE

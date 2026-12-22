@@ -91,4 +91,23 @@ class ReceiverRepositoryTest {
         )
         assertEquals(listOf("Other"), result.map { it.name })
     }
+
+    @Test
+    fun `receiver names with html markup are stripped`() {
+        assertEquals("De Tester", cleanReceiverName("<span style=\"color: #FFFF00;\">De Tester</span>"))
+        assertEquals(
+            "3.5mtr MOXON antenne 2 el op 10 meter meestal richting oost",
+            cleanReceiverName("<span style=\"color: #FF0000;\">3.5mtr MOXON antenne 2 el op 10 meter meestal richting oost</span>"),
+        )
+        assertEquals("A & B < C", cleanReceiverName("A &amp; B &lt; C"))
+        assertEquals("it's", cleanReceiverName("it&#39;s"))
+        assertEquals("De Tester", cleanReceiverName("  De\n\t Tester  "))
+    }
+
+    @Test
+    fun `empty receiver name stays empty`() {
+        assertEquals("", cleanReceiverName(""))
+        assertEquals("", cleanReceiverName(null))
+        assertEquals("", cleanReceiverName("<>"))
+    }
 }

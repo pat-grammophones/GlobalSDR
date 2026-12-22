@@ -65,6 +65,16 @@ class ReceiverRepository(
     }
 
     suspend fun initialize() {
+        // Names cached from an earlier version may contain HTML markup; clean
+        // them in memory and persist so the list/map/top bar never show it.
+        val cleaned = _receivers.value.map {
+            val name = cleanReceiverName(it.name)
+            if (name == it.name) it else it.copy(name = name)
+        }
+        if (cleaned != _receivers.value) {
+            _receivers.value = cleaned
+            save(cleaned)
+        }
         if (_receivers.value.isEmpty()) {
             val seed = SeedData.load(context)
             _receivers.value = seed
@@ -125,9 +135,10 @@ class ReceiverRepository(
             it.source == "user" && it.host == host && it.port == port
         }
         val url = existing?.url ?: "http://$host:$port/"
+        val cleanName = cleanReceiverName(name)
         val receiver = if (existing != null) {
             existing.copy(
-                name = name.ifEmpty { existing.name },
+                name = cleanName.ifEmpty { existing.name },
                 protocol = protocol,
                 source = "user",
                 online = false,
@@ -136,7 +147,7 @@ class ReceiverRepository(
         } else {
             SdrReceiver(
                 id = "user-$host-$port",
-                name = name.ifEmpty { host },
+                name = cleanName.ifEmpty { host },
                 url = url,
                 host = host,
                 port = port,
@@ -233,7 +244,7 @@ class ReceiverRepository(
                 add(
                     SdrReceiver(
                         id = o.optString("id"),
-                        name = o.optString("name"),
+                        name = cleanReceiverName(o.optString("name")),
                         url = o.optString("url"),
                         host = o.optString("host"),
                         port = o.optInt("port"),

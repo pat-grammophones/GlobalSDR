@@ -187,7 +187,7 @@ class RemoteReceiverApi(
                 }
                 out += SdrReceiver(
                     id = "receiverbook-${ReceiverUrl.hash(url)}",
-                    name = item.optString("label").ifEmpty { parent.optString("label") },
+                    name = cleanReceiverName(item.optString("label").ifEmpty { parent.optString("label") }),
                     url = url,
                     host = parseUrl(url).host,
                     port = parseUrl(url).port,
@@ -243,7 +243,7 @@ class RemoteReceiverApi(
             val parsed = parseUrl(url)
             out += SdrReceiver(
                 id = "websdr-${url.hashCode()}",
-                name = text.take(80),
+                name = cleanReceiverName(text.take(80)),
                 url = url,
                 host = parsed.host,
                 port = parsed.port,
@@ -277,9 +277,11 @@ class RemoteReceiverApi(
         }
         return SdrReceiver(
             id = "${protocol.name.lowercase()}-${ReceiverUrl.hash(url)}",
-            name = item.optString("name").ifEmpty {
-                item.optString("title").ifEmpty { item.optString("station").ifEmpty { url } }
-            },
+            name = cleanReceiverName(
+                item.optString("name").ifEmpty {
+                    item.optString("title").ifEmpty { item.optString("station").ifEmpty { url } }
+                },
+            ),
             url = url,
             host = parsed.host,
             port = parsed.port,
