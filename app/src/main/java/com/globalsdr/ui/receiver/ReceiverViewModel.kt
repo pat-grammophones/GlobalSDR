@@ -94,6 +94,22 @@ internal object ZoomAnchor {
     }
 }
 
+internal object WaterfallMapping {
+    fun strongestBinIndex(row: ByteArray): Int {
+        if (row.isEmpty()) return 0
+        var best = 0
+        var bestValue = row[0].toInt() and 0xff
+        for (i in 1 until row.size) {
+            val value = row[i].toInt() and 0xff
+            if (value > bestValue) {
+                best = i
+                bestValue = value
+            }
+        }
+        return best
+    }
+}
+
 class ReceiverViewModel(
     private val connect: ConnectToReceiver,
     private val playback: PlaybackEngine,
@@ -400,8 +416,7 @@ class ReceiverViewModel(
 
     fun strongestFrequency(): Long? {
         val row = waterfallRows.firstOrNull() ?: return null
-        var best = 0
-        for (i in row.indices) if (row[i].toInt() > row[best].toInt()) best = i
+        val best = WaterfallMapping.strongestBinIndex(row)
         val fraction = if (row.size <= 1) 0.5f else best.toFloat() / (row.size - 1)
         return centerHz + ((fraction - 0.5f) * spanHz).toLong()
     }
