@@ -44,18 +44,15 @@ internal fun spectrumX(i: Int, n: Int, w: Float): Float =
 
 internal val SPECTRUM_TICKS = listOf(0f, 10f, 20f, 30f, 40f, 50f)
 
-internal val SPECTRUM_DB_TICKS = listOf(0f, -5f, -10f, -15f, -20f)
+private const val MIN_SPECTRUM_DB = -120f
+private const val MAX_SPECTRUM_DB = 0f
 
-/**
- * Signed dB value to screen Y: 0 dB at the top, -20 dB at the bottom (the top
- * edge of the waterfall); values below -20 dB clip below the canvas.
- */
+internal val SPECTRUM_DB_TICKS = listOf(0f, -20f, -40f, -60f, -80f, -100f, -120f)
+
+/** Signed dB value to screen Y; 0 dB is top, -120 dB is bottom. */
 internal fun spectrumDbY(db: Float, h: Float): Float {
-    // Second marker (-20 dB) sits at the bottom edge (top of the waterfall);
-    // 0 dB at the top; values below -20 are clipped below the canvas.
-    if (db < -20f) return h + 1f
-    if (db >= 0f) return 0f
-    return h * (db / -20f)
+    val t = ((db - MIN_SPECTRUM_DB) / (MAX_SPECTRUM_DB - MIN_SPECTRUM_DB)).coerceIn(0f, 1f)
+    return h * (1f - t)
 }
 
 @Composable

@@ -184,7 +184,12 @@ class OpenWebRxConnection(
         if (samples.size <= first) return
         val centidb = samples.copyOfRange(first, samples.size)
         val span = sampleRate.toLong()
-        val start = (centerFreq - span / 2).coerceAtLeast(0)
+        // The FFT window follows the receiver's current tuning (the DSP offset
+        // moves the whole receiver), not the config's centre_freq. Labelling
+        // it with center_freq shifts the whole waterfall/spectrum when the
+        // user retunes away from the default centre.
+        val center = currentFrequency.value.takeIf { it > 0L } ?: centerFreq
+        val start = (center - span / 2).coerceAtLeast(0)
         emitSpectrumFrame(
             SpectrumFrame(
                 timestamp = System.currentTimeMillis(),
