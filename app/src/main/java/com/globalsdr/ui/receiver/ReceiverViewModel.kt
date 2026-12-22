@@ -199,6 +199,7 @@ class ReceiverViewModel(
         targetHash = receiver.urlHash
         restoreDone = false
         errorMessage = null
+        frequencyMessage = null
         // Drop the previous receiver's waterfall immediately; the new connection
         // starts filling fresh rows and the canvas clears its old bitmap.
         spectrumFrame = null
@@ -304,6 +305,7 @@ class ReceiverViewModel(
                                     frequency = connection?.currentFrequency?.value ?: frequency
                                     mode = connection?.demodMode?.value ?: mode
                                 } else {
+                                    frequencyMessage = null
                                     frequency = saved.first
                                     mode = saved.second
                                     connection?.tune(saved.first, saved.second)
