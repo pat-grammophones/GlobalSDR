@@ -228,7 +228,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                 )
             }
             Text(
-                "${visible.size} receivers · seed/live cache · 24h TTL",
+                "${visible.size} receivers · seed/live cache · auto refresh 30m",
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )

@@ -55,8 +55,15 @@ class RemoteReceiverApi(
     override suspend fun kiwi(): List<SdrReceiver> =
         fetchJson("https://rx.linkfanel.net/kiwisdr.json") { body -> parseKiwi(body) }
 
-    override suspend fun receiverBook(): List<SdrReceiver> =
-        fetchJson("https://www.receiverbook.de/api/v1/receivers") { body -> parseReceiverBook(body) }
+    override suspend fun receiverBook(): List<SdrReceiver> {
+        // The live map page embeds the full receiver list as a JS array; the
+        // /api/v1/receivers endpoint returns 404, so parse the map page first.
+        val fromMap = fetchText("https://www.receiverbook.de/map") { html ->
+            parseReceiverBookMapPage(html)
+        }
+        if (fromMap.isNotEmpty()) return fromMap
+        return fetchJson("https://www.receiverbook.de/api/v1/receivers") { body -> parseReceiverBook(body) }
+    }
 
     override suspend fun webSdr(): List<SdrReceiver> {
         val direct = fetchText("https://www.websdr.org/") { html -> parseWebSdrPage(html, "https://www.websdr.org") }
@@ -117,6 +124,83 @@ class RemoteReceiverApi(
                 add(toReceiver(item, url, protocol, "kiwi"))
             }
         }
+    }
+
+    /** Extracts the largest [name] = [ ... ] JS array from a page. */
+    private fun extractJsArray(html: String, name: String): String? {
+        val best: String? = null
+        var found: String? = null
+        val regex = Regex("""(?:window\.)?$name\s*=\s*(\[)""", RegexOption.IGNORE_CASE)
+        for (m in regex.findAll(html)) {
+            val start = m.groups[1]?.range?.first ?: continue
+            var depth = 0
+            var i = start
+            var instr: Char? = null
+            var esc = false
+            while (i < html.length) {
+                val c = html[i]
+                if (instr != null) {
+                    if (esc) esc = false
+                    else if (c == '\\') esc = true
+                    else if (c == instr) instr = null
+                } else {
+                    when (c) {
+                        '\'', '\"', '`' -> instr = c
+                        '[' -> depth++
+                        ']' -> {
+                            depth--
+                            if (depth == 0) {
+                                val candidate = html.substring(start, i + 1)
+                                if (found == null || candidate.length > found.length) found = candidate
+                                break
+                            }
+                        }
+                    }
+                }
+                i++
+            }
+        }
+        return found ?: best
+    }
+
+    /** Parses the receiverbook map page: parents each hold a nested "receivers" array. */
+    private fun parseReceiverBookMapPage(html: String): List<SdrReceiver> {
+        val raw = extractJsArray(html, "receivers") ?: return emptyList()
+        val parents = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<SdrReceiver>()
+        for (p in 0 until parents.length()) {
+            val parent = parents.optJSONObject(p) ?: continue
+            val coords = parent.optJSONObject("location")?.optJSONArray("coordinates")
+            val lat = coords?.optDouble(1) ?: if (parent.has("lat")) parent.optDouble("lat") else null
+            val lon = coords?.optDouble(0) ?: if (parent.has("lon")) parent.optDouble("lon") else null
+            val nested = parent.optJSONArray("receivers") ?: JSONArray()
+            for (r in 0 until nested.length()) {
+                val item = nested.optJSONObject(r) ?: continue
+                val url = item.optString("url").ifEmpty { parent.optString("url") }
+                if (url.isEmpty()) continue
+                val type = item.optString("type").ifEmpty { parent.optString("type") }
+                val protocol = when {
+                    type.contains("Kiwi", ignoreCase = true) -> SdrProtocol.KIWI
+                    type.contains("WebSDR", ignoreCase = true) -> SdrProtocol.WEBSDR
+                    type.contains("Web888", ignoreCase = true) -> SdrProtocol.WEB888
+                    else -> SdrProtocol.OPENWEBRX
+                }
+                out += SdrReceiver(
+                    id = "receiverbook-${ReceiverUrl.hash(url)}",
+                    name = item.optString("label").ifEmpty { parent.optString("label") },
+                    url = url,
+                    host = parseUrl(url).host,
+                    port = parseUrl(url).port,
+                    protocol = protocol,
+                    lat = lat,
+                    lon = lon,
+                    band = bandFromUrl(url),
+                    swVersion = item.optString("version").ifEmpty { null },
+                    source = "receiverbook",
+                )
+            }
+        }
+        return out.distinctBy { it.urlHash }
     }
 
     private fun parseReceiverBook(body: String): List<SdrReceiver> {

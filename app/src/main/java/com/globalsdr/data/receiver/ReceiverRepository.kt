@@ -42,7 +42,7 @@ class ReceiverRepository(
     suspend fun refresh(force: Boolean = false): Result<List<SdrReceiver>> = withContext(Dispatchers.IO) {
         val last = prefs.getLong(LAST_REFRESH, 0L)
         val existing = _receivers.value
-        if (!force && last > 0 && System.currentTimeMillis() - last < 24 * 60 * 60 * 1000L && existing.isNotEmpty()) {
+        if (!force && last > 0 && System.currentTimeMillis() - last < 30 * 60 * 1000L && existing.isNotEmpty()) {
             return@withContext Result.success(existing)
         }
 
