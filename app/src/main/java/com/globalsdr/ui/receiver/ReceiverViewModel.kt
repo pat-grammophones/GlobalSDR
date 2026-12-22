@@ -248,6 +248,7 @@ class ReceiverViewModel(
                 isReconnecting = false
                 reconnectAttempt = 0
                 state = ConnectionState.STREAMING
+                repository.markOnline(target, true)
                 return
             } catch (e: SdrConnectionException) {
                 lastError = e

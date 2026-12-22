@@ -150,6 +150,8 @@ class ReceiverRepository(
         _receivers.value = list
         save(list)
         if (frequencyHz != null && mode != null) saveTuning(receiver.urlHash, frequencyHz, mode)
+        val online = healthCheck(receiver)
+        markOnline(receiver, online)
         receiver
     }
 
