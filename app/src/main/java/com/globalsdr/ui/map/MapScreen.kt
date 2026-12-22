@@ -11,14 +11,19 @@ import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.util.Log
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -37,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,6 +54,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.globalsdr.ServiceLocator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.globalsdr.data.receiver.ShareLinkParser
 import com.globalsdr.domain.model.Band
@@ -101,6 +113,12 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     var listenerAttached by remember { mutableStateOf(false) }
     var cameraInitialized by remember { mutableStateOf(false) }
     var currentReceivers by remember { mutableStateOf<List<SdrReceiver>>(emptyList()) }
+    val onlineOverrides = remember { mutableStateMapOf<String, Boolean>() }
+    val displayReceivers = remember(receivers, onlineOverrides.size) {
+        receivers.map { r ->
+            if (onlineOverrides.containsKey(r.url)) r.copy(online = onlineOverrides.getValue(r.url)) else r
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -130,18 +148,36 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         currentReceivers = receivers
     }
 
-    LaunchedEffect(receivers, map, styleReady) {
-        if (styleReady) {
-            map?.style?.let { style -> renderReceivers(style, map, receivers, onOpenReceiver) }
+    // Probe receivers in the background so marker colour reflects whether they
+    // actually answer, not just the stale "online" flag from the directory.
+    LaunchedEffect(receivers) {
+        if (onlineOverrides.isNotEmpty()) return@LaunchedEffect
+        scope.launch {
+            receivers.chunked(24).forEach { chunk ->
+                val results = coroutineScope {
+                    chunk.map { r ->
+                        async(Dispatchers.IO) {
+                            val ok = runCatching {
+                                withTimeout(2500) { ServiceLocator.receiverRepository.healthCheck(r) }
+                            }.getOrDefault(false)
+                            r.url to ok
+                        }
+                    }.awaitAll()
+                }
+                results.forEach { (url, ok) -> onlineOverrides[url] = ok }
+                val onlineCount = results.count { it.second }
+                Log.d(
+                    "MapTap",
+                    "checked=${onlineOverrides.count()} online=$onlineCount chunk=${chunk.size}",
+                )
+            }
         }
     }
 
-    // Initial view only. Receiver updates must not yank the user around the map.
-    LaunchedEffect(map, styleReady) {
-        val currentMap = map ?: return@LaunchedEffect
-        if (!styleReady || cameraInitialized) return@LaunchedEffect
-        cameraInitialized = true
-        currentMap.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(20.0, 10.0), 2.0), 500)
+    LaunchedEffect(displayReceivers, map, styleReady) {
+        if (styleReady) {
+            map?.style?.let { style -> renderReceivers(style, map, displayReceivers, onOpenReceiver) }
+        }
     }
 
     LaunchedEffect(map, styleReady) {
@@ -162,13 +198,31 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         }
     }
 
-    val visible = remember(receivers, location, hasLocation, favorites, favoritesOnly) {
+    // The style callback can fire before the style is fully loaded and layers
+    // added then may be dropped. Re-apply once the style has settled, then
+    // frame the world once.
+    LaunchedEffect(map, styleReady) {
+        val currentMap = map ?: return@LaunchedEffect
+        if (!styleReady) return@LaunchedEffect
+        delay(2000)
+        val style = currentMap.style ?: return@LaunchedEffect
+        renderReceivers(style, currentMap, displayReceivers, onOpenReceiver)
+        if (!cameraInitialized) {
+            cameraInitialized = true
+            currentMap.moveCamera(
+                CameraUpdateFactory.newLatLngZoom(LatLng(20.0, 10.0), 2.0),
+            )
+            Log.d("MapTap", "camera=${currentMap.cameraPosition.zoom} ${currentMap.cameraPosition.target}")
+        }
+    }
+
+    val visible = remember(displayReceivers, location, hasLocation, favorites, favoritesOnly) {
         val currentLocation = location
         val sorted = if (hasLocation && currentLocation != null) {
             val (lat, lon) = currentLocation
-            receivers.sortedBy { distanceMeters(lat, lon, it.lat, it.lon) }
+            displayReceivers.sortedBy { distanceMeters(lat, lon, it.lat, it.lon) }
         } else {
-            receivers.sortedBy { it.name.lowercase() }
+            displayReceivers.sortedBy { it.name.lowercase() }
         }
         if (favoritesOnly) sorted.filter { it.urlHash in favorites } else sorted
     }
@@ -181,26 +235,9 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                 onBand = viewModel::setBand,
                 onOnlineOnly = viewModel::setOnlineOnly,
             )
-            Box(Modifier.weight(1f)) {
-                if (showList) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
-                        items(visible, key = { it.urlHash }) { receiver ->
-                            ReceiverTile(
-                                receiver = receiver,
-                                onOpenReceiver = onOpenReceiver,
-                                isFavorite = receiver.urlHash in favorites,
-                                onToggleFavorite = { scope.launch { ServiceLocator.receiverRepository.toggleFavorite(receiver.urlHash) } },
-                                onDelete = { deleteTarget = it },
-                            )
-                        }
-                    }
-                } else {
-                    AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-                }
-            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MenuButton(
                     text = if (showList) "Map" else "List",
@@ -226,6 +263,23 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                     onClick = { favoritesOnly = !favoritesOnly },
                     modifier = Modifier.weight(1f),
                 )
+            }
+            Box(Modifier.weight(1f)) {
+                if (showList) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+                        items(visible, key = { it.urlHash }) { receiver ->
+                            ReceiverTile(
+                                receiver = receiver,
+                                onOpenReceiver = onOpenReceiver,
+                                isFavorite = receiver.urlHash in favorites,
+                                onToggleFavorite = { scope.launch { ServiceLocator.receiverRepository.toggleFavorite(receiver.urlHash) } },
+                                onDelete = { deleteTarget = it },
+                            )
+                        }
+                    }
+                } else {
+                    AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+                }
             }
             Text(
                 "${visible.size} receivers · seed/live cache · auto refresh 30m",
@@ -315,6 +369,58 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
 }
 
 @Composable
+private fun FilterChipRow(content: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun ProtocolChip(
+    protocol: SdrProtocol,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(protocol.name) },
+        modifier = Modifier.height(40.dp),
+    )
+}
+
+@Composable
+private fun BandChip(
+    band: Band,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(band.name) },
+        modifier = Modifier.height(40.dp),
+    )
+}
+
+@Composable
+private fun OnlineOnlyChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text("Online only") },
+        modifier = Modifier.height(40.dp),
+    )
+}
+
+@Composable
 private fun FilterBar(
     selected: ReceiverFilter,
     onToggleProtocol: (SdrProtocol) -> Unit,
@@ -323,30 +429,76 @@ private fun FilterBar(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Text("Filters", style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SdrProtocol.entries.forEach { protocol ->
-                FilterChip(
-                    selected = protocol in selected.protocols,
-                    onClick = { onToggleProtocol(protocol) },
-                    label = { Text(protocol.name) },
-                )
+        Spacer(Modifier.height(4.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 460.dp) {
+                FilterChipRow {
+                    SdrProtocol.entries.forEach { protocol ->
+                        ProtocolChip(
+                            protocol = protocol,
+                            selected = protocol in selected.protocols,
+                            onClick = { onToggleProtocol(protocol) },
+                        )
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChipRow {
+                        SdrProtocol.entries.take(3).forEach { protocol ->
+                            ProtocolChip(
+                                protocol = protocol,
+                                selected = protocol in selected.protocols,
+                                onClick = { onToggleProtocol(protocol) },
+                            )
+                        }
+                    }
+                    FilterChipRow {
+                        SdrProtocol.entries.drop(3).forEach { protocol ->
+                            ProtocolChip(
+                                protocol = protocol,
+                                selected = protocol in selected.protocols,
+                                onClick = { onToggleProtocol(protocol) },
+                            )
+                        }
+                    }
+                }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Band.entries.forEach { band ->
-                FilterChip(
-                    selected = selected.band == band,
-                    onClick = { onBand(if (selected.band == band) null else band) },
-                    label = { Text(band.name) },
-                )
+        Spacer(Modifier.height(8.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 360.dp) {
+                FilterChipRow {
+                    Band.entries.forEach { band ->
+                        BandChip(
+                            band = band,
+                            selected = selected.band == band,
+                            onClick = { onBand(if (selected.band == band) null else band) },
+                        )
+                    }
+                    OnlineOnlyChip(
+                        selected = selected.onlineOnly,
+                        onClick = { onOnlineOnly(!selected.onlineOnly) },
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChipRow {
+                        Band.entries.forEach { band ->
+                            BandChip(
+                                band = band,
+                                selected = selected.band == band,
+                                onClick = { onBand(if (selected.band == band) null else band) },
+                            )
+                        }
+                    }
+                    FilterChipRow {
+                        OnlineOnlyChip(
+                            selected = selected.onlineOnly,
+                            onClick = { onOnlineOnly(!selected.onlineOnly) },
+                        )
+                    }
+                }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(
-                selected = selected.onlineOnly,
-                onClick = { onOnlineOnly(!selected.onlineOnly) },
-                label = { Text("Online only") },
-            )
         }
     }
 }
@@ -359,8 +511,8 @@ private fun MenuButton(
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+        modifier = modifier.height(40.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
@@ -415,102 +567,68 @@ private fun renderReceivers(
                 addProperty("id", receiver.id)
                 addProperty("protocol", receiver.protocol.name)
                 addProperty("name", receiver.name)
+                addProperty("online", receiver.online)
+                addProperty("status", if (receiver.online) "active" else "inactive")
             },
         )
     }
     val geoJson = FeatureCollection.fromFeatures(features)
-    val options = GeoJsonOptions().withCluster(true).withClusterRadius(50).withClusterMaxZoom(14)
-    val existing = style.getSource("receivers") as? GeoJsonSource
-    if (existing != null) {
-        runCatching { existing.setGeoJson(geoJson) }
-    } else {
-        style.addSource(GeoJsonSource("receivers", geoJson, options))
-    }
-    if (style.getLayer("clusters") == null) {
-        style.addLayer(
-            CircleLayer("clusters", "receivers").withProperties(
-                PropertyFactory.circleColor("#1B6B93"),
-                PropertyFactory.circleRadius(18f),
-            ).withFilter(Expression.has("cluster")),
-        )
-    }
+    // Drop marker layers/source from an older build or a previous style so
+    // duplicates cannot paint over the new markers.
     listOf(
+        "clusters", "cluster-hits", "cluster-counts",
+        "points-KIWI", "points-OPENWEBRX", "points-WEBSDR", "points-WEB888", "points-FMDX",
+        "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
+        "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
+        "receiver-dots", "receiver-hits", "raw-dot",
+    ).forEach { runCatching { style.removeLayer(it) } }
+    runCatching { style.removeSource("receivers") }
+    runCatching { style.removeSource("receivers-raw") }
+
+    // One non-clustered source/layer: markers are visible at every zoom,
+    // including the world view, and each marker carries id/protocol/name for taps.
+    style.addSource(
+        GeoJsonSource(
+            "receivers-raw",
+            geoJson,
+            GeoJsonOptions(),
+        ),
+    )
+    val protocolColors = mapOf(
         "KIWI" to "#1B6B93",
         "OPENWEBRX" to "#2E7D6B",
         "WEBSDR" to "#D97A1E",
         "WEB888" to "#7B4FB5",
         "FMDX" to "#B23A3A",
-    ).forEach { (protocol, color) ->
-        if (style.getLayer("points-$protocol") == null) {
-            style.addLayer(
-                CircleLayer("points-$protocol", "receivers").withProperties(
-                    PropertyFactory.circleColor(color),
-                    PropertyFactory.circleRadius(16f),
-                ).withFilter(
-                    Expression.all(
-                        Expression.has("cluster"),
-                        Expression.eq(Expression.get("protocol"), protocol),
-                    ),
-                ),
-            )
-        }
-        if (style.getLayer("dots-$protocol") == null) {
-            style.addLayer(
-                CircleLayer("dots-$protocol", "receivers").withProperties(
-                    PropertyFactory.circleColor(color),
-                    PropertyFactory.circleRadius(8f),
-                ).withFilter(
-                    Expression.all(
-                        Expression.not(Expression.has("cluster")),
-                        Expression.eq(Expression.get("protocol"), protocol),
-                    ),
-                ),
-            )
-        }
-        if (style.getLayer("hits-$protocol") == null) {
-            style.addLayer(
-                CircleLayer("hits-$protocol", "receivers").withProperties(
-                    PropertyFactory.circleColor(android.graphics.Color.BLACK),
-                    PropertyFactory.circleRadius(26f),
-                    PropertyFactory.circleOpacity(0f),
-                ).withFilter(
-                    Expression.all(
-                        Expression.not(Expression.has("cluster")),
-                        Expression.eq(Expression.get("protocol"), protocol),
-                    ),
-                ),
-            )
-        }
-    }
-    if (style.getLayer("cluster-hits") == null) {
-        style.addLayer(
-            CircleLayer("cluster-hits", "receivers").withProperties(
-                PropertyFactory.circleColor(android.graphics.Color.BLACK),
-                PropertyFactory.circleRadius(30f),
-                PropertyFactory.circleOpacity(0f),
-            ).withFilter(Expression.has("cluster")),
-        )
-    }
-    if (style.getLayer("cluster-counts") == null) {
-        style.addLayer(
-            SymbolLayer("cluster-counts", "receivers").withProperties(
-                PropertyFactory.textField(Expression.get("point_count")),
-                PropertyFactory.textSize(12f),
-                PropertyFactory.textColor(android.graphics.Color.WHITE),
-            ).withFilter(Expression.has("cluster")),
-        )
-    }
-    // Per-protocol points/dots/hits layers above already render every
-    // non-cluster receiver; the old generic "receivers-all" and raw-source
-    // layers duplicated them and painted over the protocol colours.
+    )
+    // Active servers green, inactive red. The website uses the same status
+    // colour; protocol is kept for the hit/query data, not the fill.
+    val colorExpression = Expression.match(
+        Expression.get("status"),
+        Expression.literal("active"), Expression.literal("#2E7D32"),
+        Expression.literal("inactive"), Expression.literal("#C62828"),
+        Expression.literal("#8A8A8A"),
+    )
+    style.addLayer(
+        CircleLayer("receiver-dots", "receivers-raw").withProperties(
+            PropertyFactory.circleColor(colorExpression),
+            PropertyFactory.circleRadius(8f),
+            PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
+            PropertyFactory.circleStrokeWidth(1.5f),
+        ),
+    )
+    // Invisible wider hit target so markers are easy to tap.
+    style.addLayer(
+        CircleLayer("receiver-hits", "receivers-raw").withProperties(
+            PropertyFactory.circleColor(android.graphics.Color.BLACK),
+            PropertyFactory.circleRadius(26f),
+            PropertyFactory.circleOpacity(0f),
+        ),
+    )
+    Log.d("MapTap", "markers features=${features.size} geojson=${geoJson.toString().length}")
 }
 
-private val RECEIVER_LAYERS = listOf(
-    "points-KIWI", "points-OPENWEBRX", "points-WEBSDR", "points-WEB888", "points-FMDX",
-    "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
-    "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
-    "cluster-hits",
-)
+private val RECEIVER_LAYERS = listOf("receiver-dots", "receiver-hits")
 
 /**
  * v13 has no per-layer click listeners, so taps are resolved by querying the
