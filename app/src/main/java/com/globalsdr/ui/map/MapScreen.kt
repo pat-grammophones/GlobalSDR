@@ -99,6 +99,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
     var listenerAttached by remember { mutableStateOf(false) }
+    var cameraInitialized by remember { mutableStateOf(false) }
     var currentReceivers by remember { mutableStateOf<List<SdrReceiver>>(emptyList()) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -132,15 +133,15 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     LaunchedEffect(receivers, map, styleReady) {
         if (styleReady) {
             map?.style?.let { style -> renderReceivers(style, map, receivers, onOpenReceiver) }
-            val currentMap = map
-            if (currentMap != null) {
-                currentMap.animateCamera(
-                    CameraUpdateFactory.newCameraPosition(currentMap.cameraPosition),
-                    1,
-                )
-                currentMap.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(20.0, 10.0), 2.0), 500)
-            }
         }
+    }
+
+    // Initial view only. Receiver updates must not yank the user around the map.
+    LaunchedEffect(map, styleReady) {
+        val currentMap = map ?: return@LaunchedEffect
+        if (!styleReady || cameraInitialized) return@LaunchedEffect
+        cameraInitialized = true
+        currentMap.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(20.0, 10.0), 2.0), 500)
     }
 
     LaunchedEffect(map, styleReady) {
@@ -162,8 +163,10 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     }
 
     val visible = remember(receivers, location, hasLocation, favorites, favoritesOnly) {
-        val sorted = if (hasLocation && location != null) {
-            receivers.sortedBy { distanceMeters(location!!.first, location!!.second, it.lat, it.lon) }
+        val currentLocation = location
+        val sorted = if (hasLocation && currentLocation != null) {
+            val (lat, lon) = currentLocation
+            receivers.sortedBy { distanceMeters(lat, lon, it.lat, it.lon) }
         } else {
             receivers.sortedBy { it.name.lowercase() }
         }
@@ -237,15 +240,17 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         var host by remember { mutableStateOf("") }
         var port by remember { mutableStateOf("8073") }
         var link by remember { mutableStateOf("") }
-        val parsedLink = runCatching {
-            val raw = link.trim()
-            val withScheme = if (raw.startsWith("#")) {
-                val h = host.trim().ifEmpty { "localhost" }
-                val p = port.trim().ifEmpty { "80" }
-                "http://$h:$p/$raw"
-            } else raw
-            ShareLinkParser.parse(withScheme)
-        }.getOrNull()
+        val parsedLink = remember(link, host, port) {
+            runCatching {
+                val raw = link.trim()
+                val withScheme = if (raw.startsWith("#")) {
+                    val h = host.trim().ifEmpty { "localhost" }
+                    val p = port.trim().ifEmpty { "80" }
+                    "http://$h:$p/$raw"
+                } else raw
+                ShareLinkParser.parse(withScheme)
+            }.getOrNull()
+        }
         val resolvedHost = parsedLink?.host ?: host.trim()
         val resolvedPort = parsedLink?.port ?: port.trim().toIntOrNull()
         val canAdd = resolvedHost.isNotEmpty() && resolvedPort != null
@@ -269,8 +274,8 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val p = resolvedPort
-                        if (canAdd && p != null) {
+                        val p = resolvedPort ?: return@TextButton
+                        if (canAdd) {
                             scope.launch {
                                 ServiceLocator.receiverRepository.addUserReceiver(
                                     name = name.trim(),
@@ -401,9 +406,11 @@ private fun renderReceivers(
     val valid = receivers.filter { it.lat != null && it.lon != null }
     Log.d("MapTap", "render receivers=${receivers.size} valid=${valid.size} myServer=${valid.any { it.name == "My server" }}")
     if (valid.isEmpty()) return
-    val features = valid.map { receiver ->
-        Feature.fromGeometry(
-            Point.fromLngLat(receiver.lon!!, receiver.lat!!),
+    val features = valid.mapNotNull { receiver ->
+        val lat = receiver.lat
+        val lon = receiver.lon
+        if (lat == null || lon == null) null else Feature.fromGeometry(
+            Point.fromLngLat(lon, lat),
             com.google.gson.JsonObject().apply {
                 addProperty("id", receiver.id)
                 addProperty("protocol", receiver.protocol.name)
@@ -493,31 +500,9 @@ private fun renderReceivers(
             ).withFilter(Expression.has("cluster")),
         )
     }
-    if (style.getLayer("receivers-all") == null) {
-        style.addLayer(
-            CircleLayer("receivers-all", "receivers").withProperties(
-                PropertyFactory.circleColor("#1B6B93"),
-                PropertyFactory.circleRadius(8f),
-                PropertyFactory.circleOpacity(0.9f),
-            ),
-        )
-    }
-    val rawOptions = GeoJsonOptions()
-    val existingRaw = style.getSource("receivers-raw") as? GeoJsonSource
-    if (existingRaw != null) {
-        runCatching { existingRaw.setGeoJson(geoJson) }
-    } else {
-        style.addSource(GeoJsonSource("receivers-raw", geoJson, rawOptions))
-    }
-    if (style.getLayer("receivers-raw-all") == null) {
-        style.addLayer(
-            CircleLayer("receivers-raw-all", "receivers-raw").withProperties(
-                PropertyFactory.circleColor("#1B6B93"),
-                PropertyFactory.circleRadius(7f),
-                PropertyFactory.circleOpacity(0.9f),
-            ),
-        )
-    }
+    // Per-protocol points/dots/hits layers above already render every
+    // non-cluster receiver; the old generic "receivers-all" and raw-source
+    // layers duplicated them and painted over the protocol colours.
 }
 
 private val RECEIVER_LAYERS = listOf(
@@ -525,7 +510,6 @@ private val RECEIVER_LAYERS = listOf(
     "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
     "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
     "cluster-hits",
-    "receivers-raw-all",
 )
 
 /**

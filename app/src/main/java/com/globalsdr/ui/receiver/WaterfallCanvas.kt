@@ -54,6 +54,7 @@ import kotlin.math.roundToInt
 fun WaterfallCanvas(
     rows: List<ByteArray>,
     frameVersion: Int,
+    waterfallReset: Int,
     centerHz: Long,
     spanHz: Long,
     onTune: (Long) -> Unit,
@@ -68,14 +69,20 @@ fun WaterfallCanvas(
     modifier: Modifier = Modifier,
 ) {
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var lastReset by remember { mutableIntStateOf(-1) }
     var widthPx by remember { mutableIntStateOf(0) }
     val currentCenterHz by rememberUpdatedState(centerHz)
     val currentSpanHz by rememberUpdatedState(spanHz)
     val currentWidthPx by rememberUpdatedState(widthPx)
 
-    // Rebuild only when a new waterfall frame arrives; unrelated recompositions
-    // (sliders, status text) keep the current bitmap. Built off the UI thread.
-    LaunchedEffect(frameVersion, binsAreDb) {
+    // Rebuild only when a new waterfall frame or receiver change arrives;
+    // unrelated recompositions (sliders, status text) keep the current bitmap.
+    // A reset starts blank, so switching receivers never shows the old waterfall.
+    LaunchedEffect(waterfallReset, frameVersion, binsAreDb) {
+        if (waterfallReset != lastReset) {
+            lastReset = waterfallReset
+            bitmap = null
+        }
         val built = withContext(Dispatchers.Default) {
             if (hasWaterfallData(rows)) buildWaterfallBitmap(rows, binsAreDb) else null
         }

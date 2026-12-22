@@ -122,6 +122,7 @@ fun ReceiverScreen(
                                 WaterfallCanvas(
                                     rows = viewModel.waterfallRows.toList(),
                                     frameVersion = viewModel.waterfallVersion,
+                                    waterfallReset = viewModel.waterfallReset,
                                     centerHz = viewModel.centerHz,
                                     spanHz = viewModel.spanHz,
                                     onTune = { viewModel.tune(it, viewModel.mode) },

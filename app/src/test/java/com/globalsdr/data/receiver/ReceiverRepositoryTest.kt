@@ -11,13 +11,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReceiverRepositoryTest {
-    private fun receiver(url: String, name: String) = SdrReceiver(
+    private fun receiver(
+        url: String,
+        name: String,
+        lat: Double? = null,
+        lon: Double? = null,
+        online: Boolean = false,
+        source: String = "seed",
+    ) = SdrReceiver(
         id = name,
         name = name,
         url = url,
         host = "example",
         port = 80,
         protocol = SdrProtocol.KIWI,
+        lat = lat,
+        lon = lon,
+        online = online,
+        source = source,
     )
 
     @Test
@@ -36,5 +47,48 @@ class ReceiverRepositoryTest {
         val normalized = ReceiverUrl.normalize("https://example.test:443/path/")
         assertEquals("https://example.test/path", normalized)
         assertEquals(ReceiverUrl.hash("https://example.test/path"), ReceiverUrl.hash("https://example.test:443/path/"))
+    }
+
+    @Test
+    fun `merge refresh keeps user entries and restores online state`() {
+        val remote = receiver("http://remote.test:8073/", "Remote")
+        val existing = listOf(
+            remote.copy(online = true),
+            receiver("http://user.test:8080/", "User", source = "user"),
+        )
+        val merged = mergeRefreshResults(listOf(remote), emptyList(), existing)
+        assertEquals(2, merged.size)
+        assertTrue("online state should be restored", merged.first { it.url == remote.url }.online)
+        assertTrue(merged.any { it.source == "user" && it.name == "User" })
+    }
+
+    @Test
+    fun `online alternatives exclude self and respect radius`() {
+        val self = receiver("http://self.test:8073/", "Self", lat = 52.0, lon = 5.0, online = true)
+        val near = receiver("http://near.test:8073/", "Near", lat = 52.01, lon = 5.01, online = true)
+        val offline = receiver("http://offline.test:8073/", "Offline", lat = 52.02, lon = 5.02, online = false)
+        val noCoords = receiver("http://noc.test:8073/", "NoCoords", online = true)
+        val far = receiver("http://far.test:8073/", "Far", lat = 53.0, lon = 10.0, online = true)
+
+        val result = selectOnlineAlternatives(
+            listOf(self, near, offline, noCoords, far),
+            receiver = self,
+            limit = 3,
+            maxRadiusKm = 50.0,
+        )
+        assertEquals(listOf("Near"), result.map { it.name })
+    }
+
+    @Test
+    fun `online alternatives without location exclude self`() {
+        val self = receiver("http://self.test:8073/", "Self", online = true)
+        val other = receiver("http://other.test:8073/", "Other", online = true)
+        val result = selectOnlineAlternatives(
+            listOf(self, other),
+            receiver = self,
+            limit = 3,
+            maxRadiusKm = 50.0,
+        )
+        assertEquals(listOf("Other"), result.map { it.name })
     }
 }

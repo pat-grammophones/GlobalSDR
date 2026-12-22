@@ -4,6 +4,7 @@
 package com.globalsdr.ui.receiver
 
 import android.util.Log
+import java.util.Locale
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +46,27 @@ internal object SpectrumMapping {
         val hzPer = hzPerPx(spanHz, widthPx).toDouble()
         return (centerHz + (x - w / 2f) * hzPer).toLong()
     }
+}
+
+/** Strongest non-zero bin; null when the row is empty or silent. */
+internal fun strongestFrequencyIn(
+    row: ByteArray?,
+    centerHz: Long,
+    spanHz: Long,
+): Long? {
+    if (row == null || row.isEmpty()) return null
+    var best = 0
+    var bestValue = row[0].toInt() and 0xff
+    for (i in 1 until row.size) {
+        val value = row[i].toInt() and 0xff
+        if (value > bestValue) {
+            bestValue = value
+            best = i
+        }
+    }
+    if (bestValue == 0) return null
+    val fraction = if (row.size <= 1) 0.5f else best.toFloat() / (row.size - 1)
+    return centerHz + ((fraction - 0.5f) * spanHz).toLong()
 }
 
 internal object DragMapping {
@@ -157,6 +179,9 @@ class ReceiverViewModel(
     val waterfallTimes: SnapshotStateList<Long> = mutableStateListOf()
     var waterfallVersion by mutableIntStateOf(0)
         private set
+    /** Bumped when the receiver changes so the canvas clears the old image. */
+    var waterfallReset by mutableIntStateOf(0)
+        private set
 
     private var connection: SdrConnection? = null
     private var collectionJob: Job? = null
@@ -174,9 +199,16 @@ class ReceiverViewModel(
         targetHash = receiver.urlHash
         restoreDone = false
         errorMessage = null
+        // Drop the previous receiver's waterfall immediately; the new connection
+        // starts filling fresh rows and the canvas clears its old bitmap.
+        spectrumFrame = null
+        waterfallRows.clear()
+        waterfallTimes.clear()
+        waterfallVersion = 0
+        waterfallReset++
         frequency = receiver.defaultFrequencyHz ?: frequency
         mode = receiver.defaultMode ?: mode
-        if (receiver.squelch != null) applySquelch(receiver.squelch!!, userSet = true)
+        receiver.squelch?.let { applySquelch(it, userSet = true) }
         AudioControl.squelch = squelch
         viewModelScope.launch { repository.setLastReceiver(receiver.urlHash) }
         connectTo()
@@ -208,7 +240,7 @@ class ReceiverViewModel(
             try {
                 val conn = connect.connect(target)
                 connection = conn
-                if (target.squelch != null) conn.setSquelch(target.squelch!!)
+                target.squelch?.let { conn.setSquelch(it) }
                 if (target.protocol != com.globalsdr.domain.model.SdrProtocol.WEBSDR) {
                     playback.attach(conn)
                 }
@@ -318,6 +350,7 @@ class ReceiverViewModel(
             (frequencyHz < minHz || frequencyHz > maxHz)
         ) {
             return String.format(
+                Locale.ROOT,
                 "%.3f MHz is outside this receiver's range (%.3f-%.3f MHz)",
                 frequencyHz / 1_000_000.0,
                 minHz / 1_000_000.0,
@@ -447,10 +480,7 @@ class ReceiverViewModel(
 
     fun strongestFrequency(): Long? {
         val row = waterfallRows.firstOrNull() ?: return null
-        var best = 0
-        for (i in row.indices) if (row[i].toInt() > row[best].toInt()) best = i
-        val fraction = if (row.size <= 1) 0.5f else best.toFloat() / (row.size - 1)
-        return centerHz + ((fraction - 0.5f) * spanHz).toLong()
+        return strongestFrequencyIn(row, centerHz, spanHz)
     }
 
     fun addFrequency(freq: Long, mode: DemodMode, label: String) {

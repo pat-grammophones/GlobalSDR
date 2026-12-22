@@ -29,6 +29,11 @@ class ReceiverRepository(
     private val api: ReceiverApi,
 ) {
     private val prefs = context.getSharedPreferences("global_sdr", Context.MODE_PRIVATE)
+    private val healthClient = OkHttpClient.Builder()
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(3, TimeUnit.SECONDS)
+        .callTimeout(3, TimeUnit.SECONDS)
+        .build()
     private val _receivers = MutableStateFlow(load())
     val receivers: StateFlow<List<SdrReceiver>> = _receivers.asStateFlow()
     private val _favorites = MutableStateFlow(loadFavorites())
@@ -50,19 +55,13 @@ class ReceiverRepository(
         }
         val remote = results.filter { it.isNotEmpty() }.flatMap { it }
         val seed = SeedData.load(context)
-        val onlineStatus = existing.associate { it.urlHash to it.online }
-        val merged = ReceiverMerge.merge(remote, seed)
-            .map { it.copy(online = onlineStatus[it.urlHash] ?: false) }
-        val userEntries = existing.filter { it.source == "user" }
-        val mergedWithUsers = merged + userEntries.filter { candidate ->
-            merged.none { it.urlHash == candidate.urlHash }
-        }
+        val mergedWithUsers = mergeRefreshResults(remote, seed, existing)
         _receivers.value = mergedWithUsers
         save(mergedWithUsers)
         if (remote.isNotEmpty()) {
             prefs.edit { putLong(LAST_REFRESH, System.currentTimeMillis()) }
         }
-        Result.success(merged)
+        Result.success(mergedWithUsers)
     }
 
     suspend fun initialize() {
@@ -87,7 +86,7 @@ class ReceiverRepository(
             SdrProtocol.WEBSDR -> "$base/"
         }
         runCatching {
-            client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+            healthClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
                 if (!response.isSuccessful) return@use false
                 when (receiver.protocol) {
                     SdrProtocol.OPENWEBRX, SdrProtocol.FMDX -> {
@@ -122,10 +121,18 @@ class ReceiverRepository(
         mode: DemodMode? = null,
         squelch: Int? = null,
     ): SdrReceiver = withContext(Dispatchers.IO) {
-        val url = "http://$host:$port/"
-        val existing = _receivers.value.firstOrNull { it.urlHash == ReceiverUrl.hash(url) }
+        val existing = _receivers.value.firstOrNull {
+            it.source == "user" && it.host == host && it.port == port
+        }
+        val url = existing?.url ?: "http://$host:$port/"
         val receiver = if (existing != null) {
-            existing.copy(name = name.ifEmpty { existing.name }, source = "user", online = false, squelch = squelch ?: existing.squelch)
+            existing.copy(
+                name = name.ifEmpty { existing.name },
+                protocol = protocol,
+                source = "user",
+                online = false,
+                squelch = squelch ?: existing.squelch,
+            )
         } else {
             SdrReceiver(
                 id = "user-$host-$port",
@@ -186,17 +193,8 @@ class ReceiverRepository(
         receiver: SdrReceiver,
         limit: Int = 3,
         maxRadiusKm: Double = 500.0,
-    ): List<SdrReceiver> {
-        val all = _receivers.value
-        if (receiver.lat == null || receiver.lon == null) return all.filter { it.online }.take(limit)
-        return all
-            .filter { it.online && it.urlHash != receiver.urlHash }
-            .map { it to distanceKm(receiver.lat!!, receiver.lon!!, it.lat!!, it.lon!!) }
-            .filter { it.second <= maxRadiusKm }
-            .sortedBy { it.second }
-            .take(limit)
-            .map { it.first }
-    }
+    ): List<SdrReceiver> =
+        selectOnlineAlternatives(_receivers.value, receiver, limit, maxRadiusKm)
 
     private fun save(list: List<SdrReceiver>) {
         val array = JSONArray()
@@ -268,4 +266,49 @@ class ReceiverRepository(
             return 2 * r * Math.asin(Math.sqrt(a))
         }
     }
+}
+
+/**
+ * Merges live/seed receivers with the cached list, restoring online flags and
+ * keeping user entries that are not present in the remote/seed data.
+ */
+internal fun mergeRefreshResults(
+    remote: List<SdrReceiver>,
+    seed: List<SdrReceiver>,
+    existing: List<SdrReceiver>,
+): List<SdrReceiver> {
+    val onlineStatus = existing.associate { it.urlHash to it.online }
+    val merged = ReceiverMerge.merge(remote, seed)
+        .map { it.copy(online = onlineStatus[it.urlHash] ?: false) }
+    val userEntries = existing.filter { it.source == "user" }
+    return merged + userEntries.filter { candidate ->
+        merged.none { it.urlHash == candidate.urlHash }
+    }
+}
+
+/** Online alternatives within [maxRadiusKm], excluding [receiver] itself. */
+internal fun selectOnlineAlternatives(
+    all: List<SdrReceiver>,
+    receiver: SdrReceiver,
+    limit: Int,
+    maxRadiusKm: Double,
+): List<SdrReceiver> {
+    val receiverLat = receiver.lat
+    val receiverLon = receiver.lon
+    if (receiverLat == null || receiverLon == null) {
+        return all.filter { it.online && it.urlHash != receiver.urlHash }.take(limit)
+    }
+    return all
+        .filter { it.online && it.urlHash != receiver.urlHash }
+        .filter { it.lat != null && it.lon != null }
+        .mapNotNull { candidate ->
+            val lat = candidate.lat
+            val lon = candidate.lon
+            if (lat == null || lon == null) null
+            else candidate to ReceiverRepository.distanceKm(receiverLat, receiverLon, lat, lon)
+        }
+        .filter { it.second <= maxRadiusKm }
+        .sortedBy { it.second }
+        .take(limit)
+        .map { it.first }
 }
