@@ -4,6 +4,9 @@
 package com.globalsdr
 
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import java.io.File
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.globalsdr.data.receiver.ReceiverRepository
+import com.globalsdr.diagnostics.SystemDiagnostics
 import com.globalsdr.data.receiver.ShareLinkParser
 import com.globalsdr.domain.model.ReceiverUrl
 import com.globalsdr.ui.GlobalSdrNavHost
@@ -26,6 +30,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SystemDiagnostics.initialize(this)
+        if (intent.getStringExtra("enable_diagnostics") == "1") {
+            SystemDiagnostics.setEnabled(true)
+        }
+        if (intent.getStringExtra("dump_diagnostics") == "1") {
+            val handler = Handler(Looper.getMainLooper())
+            val writer = Runnable {
+                val text = SystemDiagnostics.report() + "\n\n--- LOG ---\n" + SystemDiagnostics.logText()
+                File(filesDir, "diagnostics_dump.txt").writeText(text)
+                android.util.Log.d("DiagDump", "wrote files/diagnostics_dump.txt")
+                handler.postDelayed(writer, 30_000)
+            }
+            handler.post(writer)
+        }
         handleIntent(intent)
         enableEdgeToEdge()
         setContent {

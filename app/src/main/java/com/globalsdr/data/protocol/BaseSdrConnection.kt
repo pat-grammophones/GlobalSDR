@@ -79,6 +79,10 @@ abstract class BaseSdrConnection(
     private var ready = CompletableDeferred<Unit>()
     @Volatile private var closing = false
     private val timestamp = System.currentTimeMillis()
+    private val frameCounter = java.util.concurrent.atomic.AtomicLong()
+
+    /** Monotonic frame number shared by spectrum and waterfall frames of one connection. */
+    protected fun nextFrameNumber(): Long = frameCounter.incrementAndGet()
 
     protected open val userAgent: String get() = KiwiProtocol.USER_AGENT
     protected open val usesWaterfall: Boolean get() = true

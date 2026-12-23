@@ -11,4 +11,6 @@ data class WaterfallFrame(
     val fftSize: Int,
     /** True when [bins] are linear dB intensities (0 = -120 dB, 255 = 0 dB). */
     val binsAreDb: Boolean = false,
+    /** Monotonic per-connection frame number, used to correlate frames and the diagnostic log. */
+    val frameNumber: Long = 0L,
 )

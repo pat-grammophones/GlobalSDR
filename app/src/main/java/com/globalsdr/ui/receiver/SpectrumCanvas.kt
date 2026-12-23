@@ -3,6 +3,7 @@
  */
 package com.globalsdr.ui.receiver
 
+import com.globalsdr.diagnostics.SystemDiagnostics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -126,6 +127,8 @@ fun SpectrumCanvas(
     val bins = if (signed == null) viewModel.waterfallRows.firstOrNull() else null
     val ticks = if (signed != null) SPECTRUM_DB_TICKS else SPECTRUM_TICKS
     val offset = viewModel.displayOffsetDb
+    val frameNumber = viewModel.spectrumFrame?.frameNumber ?: 0L
+    val lastDrawnFrame = remember(frameNumber) { LongArray(1) { -1L } }
 
     Box(modifier = modifier) {
         Canvas(
@@ -194,6 +197,15 @@ fun SpectrumCanvas(
                             .toInt().coerceIn(0, n - 1)
                         signed[idx].toFloat() / 100f + offset
                     } else FloatArray(n) { signed[it].toFloat() / 100f + offset }
+                    if (frameNumber != 0L && lastDrawnFrame[0] != frameNumber) {
+                        lastDrawnFrame[0] = frameNumber
+                        SystemDiagnostics.noteDrawn(
+                            frameNumber,
+                            sampled,
+                            if (useFullBand) fullBandStartHz else centerHz - spanHz / 2,
+                            if (useFullBand) fullBandSpanHz else spanHz,
+                        )
+                    }
                     val trace = suppressSpikes(sampled)
                     val path = if (useFullBand) {
                         tracePath(trace.size, { x: Int -> x.toFloat() }, { spectrumTraceDbY(trace[it], h) })

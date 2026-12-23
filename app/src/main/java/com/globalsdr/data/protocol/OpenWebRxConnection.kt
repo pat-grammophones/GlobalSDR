@@ -5,6 +5,8 @@ package com.globalsdr.data.protocol
 
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrProtocol
+import com.globalsdr.diagnostics.SpikeJournal
+import com.globalsdr.diagnostics.SystemDiagnostics
 import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.domain.model.WaterfallFrame
@@ -129,12 +131,12 @@ class OpenWebRxConnection(
             }
             1 -> {
                 val bins = OpenWebRxProtocol.decodeSpectrumFrame(frame) ?: return
-                emitSpectrum(bins)
+                emitSpectrum(bins, frame.size)
             }
             3 -> {
                 // Secondary FFT: useful for secondary decoders; main waterfall is opcode 1.
                 val bins = OpenWebRxProtocol.decodeSpectrumFrame(frame) ?: return
-                emitSpectrum(bins)
+                emitSpectrum(bins, frame.size)
             }
             4 -> {
                 // HD audio: stateful ADPCM, packets may lack a SYNC header.
@@ -208,13 +210,27 @@ class OpenWebRxConnection(
         updateAudioSampleRate(audioRate)
     }
 
-    private fun emitSpectrum(samples: ShortArray) {
+    private fun emitSpectrum(samples: ShortArray, packetLength: Int) {
         // OpenWebRX FFT ADPCM: the first COMPRESS_FFT_PAD_N samples are encoder
         // padding. The decoder emits signed centi-dB (observed -6812..-3643 =
         // -68..-36 dB). Preserve the sign and divide by 100 once; do not abs()
         // or treat the raw values as dB, or the waterfall washes out.
         val first = 10
-        if (samples.size <= first) return
+        val frameNumber = nextFrameNumber()
+        val now = System.currentTimeMillis()
+        if (samples.size <= first) {
+            SystemDiagnostics.submit(
+                SpikeJournal.FrameInput(
+                    frameNumber = frameNumber,
+                    timeMs = now,
+                    inputOk = false,
+                    packetLength = packetLength,
+                    decodedSize = samples.size,
+                    source = "OPENWEBRX",
+                ),
+            )
+            return
+        }
         val centidb = samples.copyOfRange(first, samples.size)
         val span = sampleRate.toLong()
         // The FFT is the receiver's full IQ band, fixed on the receiver centre
@@ -226,26 +242,45 @@ class OpenWebRxConnection(
         // re-centre the display on every tune.
         val center = centerFreq.takeIf { it > 0L } ?: currentFrequency.value
         val start = (center - span / 2).coerceAtLeast(0)
+        val bins = ByteArray(centidb.size) { i ->
+            WaterfallPalette.dbToByte(OpenWebRxProtocol.centidbToDb(centidb[i])).toByte()
+        }
+        SystemDiagnostics.submit(
+            SpikeJournal.FrameInput(
+                frameNumber = frameNumber,
+                timeMs = now,
+                spectrumBins = centidb,
+                spectrumStartHz = start,
+                spectrumSpanHz = span,
+                waterfallBins = bins,
+                waterfallBinsAreDb = true,
+                waterfallStartHz = start,
+                waterfallSpanHz = span,
+                inputOk = true,
+                packetLength = packetLength,
+                decodedSize = samples.size,
+                source = "OPENWEBRX",
+            ),
+        )
         emitSpectrumFrame(
             SpectrumFrame(
-                timestamp = System.currentTimeMillis(),
+                timestamp = now,
                 frequencyStartHz = start,
                 frequencySpanHz = span,
                 binsCentidB = centidb,
                 fftSize = centidb.size,
+                frameNumber = frameNumber,
             ),
         )
-        val bins = ByteArray(centidb.size) { i ->
-            WaterfallPalette.dbToByte(OpenWebRxProtocol.centidbToDb(centidb[i])).toByte()
-        }
         emitWaterfall(
             WaterfallFrame(
-                timestamp = System.currentTimeMillis(),
+                timestamp = now,
                 frequencyStartHz = start,
                 frequencySpanHz = span,
                 bins = bins,
                 fftSize = bins.size,
                 binsAreDb = true,
+                frameNumber = frameNumber,
             ),
         )
     }

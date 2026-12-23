@@ -14,4 +14,6 @@ package com.globalsdr.domain.model
      val frequencySpanHz: Long,
      val binsCentidB: ShortArray,
      val fftSize: Int,
+     /** Monotonic per-connection frame number, used to correlate spectrum/waterfall and the diagnostic log. */
+     val frameNumber: Long = 0L,
  )

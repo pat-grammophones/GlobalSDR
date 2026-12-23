@@ -5,6 +5,8 @@ package com.globalsdr.data.protocol
 
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.diagnostics.SpikeJournal
+import com.globalsdr.diagnostics.SystemDiagnostics
 import com.globalsdr.domain.model.WaterfallFrame
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,13 +43,34 @@ open class KiwiConnection(
     override fun onBinaryFrame(frame: ByteArray, isWaterfall: Boolean) {
         if (isWaterfall) {
             val wf = KiwiProtocol.parseWaterfallFrame(frame) ?: return
+            val frameNumber = nextFrameNumber()
+            val now = System.currentTimeMillis()
+            val startHz = (currentFrequency.value - 1_500_000L).coerceAtLeast(0)
             emitWaterfall(
                 WaterfallFrame(
-                    timestamp = System.currentTimeMillis(),
-                    frequencyStartHz = (currentFrequency.value - 1_500_000L).coerceAtLeast(0),
+                    timestamp = now,
+                    frequencyStartHz = startHz,
                     frequencySpanHz = 3_000_000L,
                     bins = wf.bins,
                     fftSize = wf.fftSize,
+                    frameNumber = frameNumber,
+                ),
+            )
+            // Kiwi has no separate spectrum stream: the spectrum view draws this
+            // same waterfall row, so submit it as the effective spectrum.
+            SystemDiagnostics.submit(
+                SpikeJournal.FrameInput(
+                    frameNumber = frameNumber,
+                    timeMs = now,
+                    waterfallBins = wf.bins,
+                    waterfallBinsAreDb = false,
+                    waterfallStartHz = startHz,
+                    waterfallSpanHz = 3_000_000L,
+                    inputOk = true,
+                    packetLength = frame.size,
+                    decodedSize = wf.bins.size,
+                    source = "KIWI",
+                    fallbackSpectrum = true,
                 ),
             )
             return

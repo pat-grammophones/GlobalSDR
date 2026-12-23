@@ -14,6 +14,7 @@ import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.ui.map.MapScreen
 import com.globalsdr.ui.receiver.ReceiverScreen
 import com.globalsdr.ui.receiver.ReceiverViewModel
+import com.globalsdr.ui.receiver.DiagnosticsScreen
 import kotlinx.coroutines.delay
 
 @Composable
@@ -37,9 +38,12 @@ fun GlobalSdrNavHost() {
             }
         }
     }
+    var showDiagnostics by remember { mutableStateOf(false) }
     val target = selected
     if (target == null) {
         MapScreen(onOpenReceiver = { selected = it })
+    } else if (showDiagnostics) {
+        DiagnosticsScreen(onBack = { showDiagnostics = false })
     } else {
         val receiverViewModel = remember(target) {
             ReceiverViewModel(
@@ -52,6 +56,7 @@ fun GlobalSdrNavHost() {
         ReceiverScreen(
             receiver = target,
             onBack = { selected = null },
+            onOpenDiagnostics = { showDiagnostics = true },
             viewModel = receiverViewModel,
         )
     }

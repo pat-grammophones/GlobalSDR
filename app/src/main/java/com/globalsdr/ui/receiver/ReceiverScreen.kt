@@ -115,6 +115,7 @@ private fun WaterfallPanel(
 fun ReceiverScreen(
     receiver: SdrReceiver,
     onBack: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     viewModel: ReceiverViewModel,
 ) {
     LaunchedEffect(receiver) { viewModel.open(receiver) }
@@ -143,6 +144,7 @@ fun ReceiverScreen(
                 },
                 actions = {
                     TextButton(onClick = { viewModel.retry() }) { Text("Retry") }
+                    TextButton(onClick = onOpenDiagnostics) { Text("Diag") }
                 },
             )
         },
