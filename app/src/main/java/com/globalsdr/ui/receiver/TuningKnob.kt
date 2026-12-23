@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -29,14 +28,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import com.globalsdr.ui.theme.RadioAmber
 import com.globalsdr.ui.theme.RadioAmberHot
 import com.globalsdr.ui.theme.RadioPanelHigh
 import com.globalsdr.ui.theme.RadioTextDim
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.PI
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
@@ -55,13 +58,9 @@ fun TuningKnob(
     modifier: Modifier = Modifier,
 ) {
     val currentFrequency by rememberUpdatedState(frequency)
-    val currentStep by rememberUpdatedState(stepHz)
-    val currentFine by rememberUpdatedState(fineTuning)
     val currentOnTune by rememberUpdatedState(onTune)
     val currentOnFinish by rememberUpdatedState(onFinish)
-    var startFrequency by remember { mutableLongStateOf(frequency) }
-    var startX by remember { mutableFloatStateOf(0f) }
-    var startY by remember { mutableFloatStateOf(0f) }
+    var sizeState by remember { mutableStateOf(IntSize.Zero) }
 
     val effectiveStep = if (fineTuning) stepHz / 10 else stepHz
     val pointerSpan = (effectiveStep * 100L).coerceAtLeast(1L)
@@ -73,30 +72,47 @@ fun TuningKnob(
     Box(
         modifier
             .aspectRatio(1f)
+            .onSizeChanged { sizeState = it }
             .semantics { contentDescription = "Tuning knob" }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    startFrequency = currentFrequency
-                    startX = down.position.x
-                    startY = down.position.y
+                    val size = sizeState
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val startFrequency = currentFrequency
+                    var lastAngle = atan2(down.position.y - cy, down.position.x - cx)
+                    var accumulatedAngle = 0f
+                    var tangentialPath = 0f
+                    var radialPath = 0f
+                    var lastX = down.position.x
+                    var lastY = down.position.y
                     try {
-                        var finished = false
-                        while (!finished) {
+                        while (true) {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
-                            if (pressed.isEmpty()) {
-                                finished = true
-                                break
-                            }
+                            if (pressed.isEmpty()) break
                             val change = pressed.first()
-                            val dx = change.position.x - startX
-                            val dy = -(change.position.y - startY)
-                            val delta = if (abs(dx) >= abs(dy)) dx else dy
-                            val steps = delta / 36f * (if (currentFine) 0.1f else 1f)
-                            val target = (startFrequency + steps * currentStep).roundToLong()
-                            if (target != currentFrequency) currentOnTune(target)
+                            val pos = change.position
+                            val angle = atan2(pos.y - cy, pos.x - cx).toFloat()
+                            var delta = angle - lastAngle
+                            delta = atan2(sin(delta), cos(delta)).toFloat()
+                            val dx = pos.x - lastX
+                            val dy = pos.y - lastY
+                            val radialMove = abs(dx * cos(angle) + dy * sin(angle))
+                            val tangentialMove = abs(-dx * sin(angle) + dy * cos(angle))
+                            tangentialPath += tangentialMove
+                            radialPath += radialMove
+                            if (tangentialPath > radialPath * 2.5f && tangentialPath > 24f && abs(delta) > 0.001f) {
+                                accumulatedAngle += delta
+                                val steps = accumulatedAngle / (2 * PI.toFloat()) * 100f
+                                val target = (startFrequency + steps * effectiveStep).roundToLong()
+                                if (target != currentFrequency) currentOnTune(target)
+                            }
+                            lastAngle = angle
+                            lastX = pos.x
+                            lastY = pos.y
                             change.consume()
                         }
                     } finally {

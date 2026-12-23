@@ -382,31 +382,38 @@ private fun RadioTopBar(
     onWebClick: () -> Unit,
 ) {
     val streaming = viewModel.state == ConnectionState.STREAMING
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(RadioPanelLow)
             .border(1.dp, RadioBorder, RoundedCornerShape(0.dp))
             .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onBack) { Text("←", color = RadioBlue, fontSize = 22.sp) }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-            Text(
-                "GLOBALSDR",
-                color = RadioAmber,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.6.sp,
-            )
-            Text(receiver.name, color = RadioTextDim, fontSize = 10.sp, maxLines = 1)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onBack) { Text("←", color = RadioBlue, fontSize = 22.sp) }
+            Column(Modifier.padding(start = 4.dp)) {
+                Text(receiver.name, color = RadioTextDim, fontSize = 10.sp, maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
+            StatusDot(streaming, RadioGreen, "RX")
+            StatusDot(isWeb || streaming, RadioBlue, if (isWeb) "WEB" else "AUDIO")
+            if (!isWeb) {
+                TextButton(onClick = onWebClick) { Text("WEB", color = RadioBlue, fontSize = 10.sp) }
+            }
+            TextButton(onClick = onOpenDiagnostics) { Text("DIAG", color = RadioTextDim, fontSize = 10.sp) }
         }
-        StatusDot(streaming, RadioGreen, "RX")
-        StatusDot(isWeb || streaming, RadioBlue, if (isWeb) "WEB" else "AUDIO")
-        if (!isWeb) {
-            TextButton(onClick = onWebClick) { Text("WEB", color = RadioBlue, fontSize = 10.sp) }
-        }
-        TextButton(onClick = onOpenDiagnostics) { Text("DIAG", color = RadioTextDim, fontSize = 10.sp) }
+        val brandSize = if (LocalConfiguration.current.screenWidthDp >= 840) 20.sp else 14.sp
+        Text(
+            text = "GLOBAL-SDR",
+            color = RadioAmber,
+            fontSize = brandSize,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            modifier = Modifier.align(Alignment.Center),
+        )
     }
 }
 
