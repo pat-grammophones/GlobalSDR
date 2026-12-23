@@ -8,6 +8,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import com.globalsdr.BuildConfig
+import com.globalsdr.i18n.AppLanguage
+import com.globalsdr.i18n.StringKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -100,8 +102,9 @@ object SystemDiagnostics {
      */
     fun export(context: Context): String {
         val text = report() + "\n\n--- LOG ---\n" + logText()
+        val strings = AppLanguage.strings(context)
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("GlobalSDR diagnostiek", text))
+        clipboard.setPrimaryClip(ClipData.newPlainText(strings[StringKey.DiagnosticsClipboard], text))
         val name = "GlobalSDR_diagnose_${System.currentTimeMillis()}.txt"
         File(context.filesDir, name).writeText(text)
         return "files/$name"
@@ -109,10 +112,11 @@ object SystemDiagnostics {
 
     fun share(context: Context) {
         val text = report() + "\n\n--- LOG ---\n" + logText()
+        val strings = AppLanguage.strings(context)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(intent, "Log delen"))
+        context.startActivity(Intent.createChooser(intent, strings[StringKey.Share]))
     }
 }

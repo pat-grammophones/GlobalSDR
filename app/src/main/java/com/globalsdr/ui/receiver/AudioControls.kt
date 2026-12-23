@@ -53,7 +53,7 @@ fun AudioControls(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Volume", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
+            Text(strings[StringKey.Volume], modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
             Text(strings[StringKey.Percent].format((volume * 100).roundToInt()), color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
         CompactSlider(
@@ -65,7 +65,7 @@ fun AudioControls(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Squelch", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
+            Text(strings[StringKey.Squelch], modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
             Text(strings[StringKey.Db].format(squelch), color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
         CompactSlider(
@@ -79,7 +79,7 @@ fun AudioControls(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Noise reduction", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
+            Text(strings[StringKey.NoiseReduction], modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
             Text(strings[StringKey.Percent].format(noiseReduction), color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
         CompactSlider(
@@ -98,7 +98,7 @@ fun AudioControls(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Attenuation", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
+            Text(strings[StringKey.Attenuation], modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
             Text(strings[StringKey.Percent].format(attenuation), color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
         CompactSlider(
@@ -107,7 +107,7 @@ fun AudioControls(
             valueRange = 0f..1f,
         )
 
-        Text("Gain", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+        Text(strings[StringKey.Gain], style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

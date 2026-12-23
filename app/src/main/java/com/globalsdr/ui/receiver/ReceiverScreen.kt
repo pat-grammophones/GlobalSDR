@@ -97,14 +97,9 @@ import com.globalsdr.ui.theme.SectionHeader
 import com.globalsdr.ui.theme.DigitalText
 import com.globalsdr.i18n.LocalStrings
 import com.globalsdr.i18n.StringKey
+import com.globalsdr.i18n.Strings
 
-private enum class RadioTab(val label: String) {
-    DIAL("DIAL"),
-    BAND("BAND"),
-    FUNCTIONS("FUNCTIONS"),
-    LEVEL("LEVEL"),
-    SCOPE("SCOPE"),
-}
+private enum class RadioTab { DIAL, BAND, FUNCTIONS, LEVEL, SCOPE }
 
 private fun formatFrequencyDigits(hz: Long): String {
     if (hz >= 1_000_000L) {
@@ -384,6 +379,7 @@ private fun RadioTopBar(
     onOpenDiagnostics: () -> Unit,
     onWebClick: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     val streaming = viewModel.state == ConnectionState.STREAMING
     Box(
         modifier = Modifier
@@ -401,12 +397,12 @@ private fun RadioTopBar(
                 Text(receiver.name, color = RadioTextDim, fontSize = 10.sp, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
-            StatusDot(streaming, RadioGreen, "RX")
-            StatusDot(isWeb || streaming, RadioBlue, if (isWeb) "WEB" else "AUDIO")
+            StatusDot(streaming, RadioGreen, strings[StringKey.StatusRx])
+            StatusDot(isWeb || streaming, RadioBlue, if (isWeb) strings[StringKey.StatusWeb] else strings[StringKey.StatusAudio])
             if (!isWeb) {
-                TextButton(onClick = onWebClick) { Text("WEB", color = RadioBlue, fontSize = 10.sp) }
+                TextButton(onClick = onWebClick) { Text(strings[StringKey.StatusWeb], color = RadioBlue, fontSize = 10.sp) }
             }
-            TextButton(onClick = onOpenDiagnostics) { Text("DIAG", color = RadioTextDim, fontSize = 10.sp) }
+            TextButton(onClick = onOpenDiagnostics) { Text(strings[StringKey.DiagShort], color = RadioTextDim, fontSize = 10.sp) }
         }
         val brandSize = if (LocalConfiguration.current.screenWidthDp >= 840) 20.sp else 14.sp
         Text(
@@ -441,6 +437,7 @@ private fun RadioBottomNav(
     selected: RadioTab,
     onSelect: (RadioTab) -> Unit,
 ) {
+    val strings = LocalStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -457,8 +454,15 @@ private fun RadioBottomNav(
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                val label = when (tab) {
+                    RadioTab.DIAL -> strings[StringKey.TabDial]
+                    RadioTab.BAND -> strings[StringKey.TabBand]
+                    RadioTab.FUNCTIONS -> strings[StringKey.TabFunctions]
+                    RadioTab.LEVEL -> strings[StringKey.TabLevel]
+                    RadioTab.SCOPE -> strings[StringKey.TabScope]
+                }
                 Text(
-                    tab.label,
+                    label,
                     color = if (isSelected) RadioAmberHot else RadioTextDim,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
@@ -1349,6 +1353,22 @@ private fun WaterfallControls(
     }
 }
 
+private fun presetLabel(preset: BandPreset, strings: Strings): String = when (preset.id) {
+    "hf-7" -> strings[StringKey.PresetHf7]
+    "hf-14" -> strings[StringKey.PresetHf14]
+    "vhf-144" -> strings[StringKey.PresetVhf144]
+    "uhf-433" -> strings[StringKey.PresetUhf433]
+    "fm-98" -> strings[StringKey.PresetFm98]
+    else -> preset.label
+}
+
+private fun bandLabel(band: Band, strings: Strings): String = when (band) {
+    Band.HF -> strings[StringKey.BandHf]
+    Band.VHF -> strings[StringKey.BandVhf]
+    Band.UHF -> strings[StringKey.BandUhf]
+    Band.FM -> strings[StringKey.BandFm]
+}
+
 @Composable
 private fun BandSheet(
     receiver: SdrReceiver,
@@ -1367,7 +1387,7 @@ private fun BandSheet(
             color = RadioTextDim,
             fontSize = 12.sp,
         )
-        Text(strings[StringKey.ReceiverBand].format(receiver.band?.name ?: "unknown"), color = RadioTextDim, fontSize = 11.sp)
+        Text(strings[StringKey.ReceiverBand].format(receiver.band?.let { bandLabel(it, strings) } ?: strings[StringKey.UnknownBand]), color = RadioTextDim, fontSize = 11.sp)
         BAND_PRESETS.forEach { preset ->
             Row(
                 modifier = Modifier
@@ -1380,7 +1400,7 @@ private fun BandSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(preset.label, color = RadioText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(presetLabel(preset, strings), color = RadioText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
                         strings[StringKey.PresetDetail].format(formatMHz(preset.centerHz), formatMHz(preset.spanHz)),
                         color = RadioTextDim,

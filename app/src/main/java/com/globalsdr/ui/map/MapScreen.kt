@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.globalsdr.ServiceLocator
 import com.globalsdr.i18n.LocalStrings
 import com.globalsdr.i18n.StringKey
+import com.globalsdr.i18n.Strings
 import com.globalsdr.ui.settings.PreferencesDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -273,7 +274,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 MenuButton(strings[StringKey.Refresh], onClick = { viewModel.refresh() }, modifier = Modifier.weight(1f))
-                MenuButton("Add", onClick = { showAddReceiver = true }, modifier = Modifier.weight(1f))
+                MenuButton(strings[StringKey.Add], onClick = { showAddReceiver = true }, modifier = Modifier.weight(1f))
                 MenuButton(
                     text = if (favoritesOnly) strings[StringKey.All] else strings[StringKey.Favorites],
                     onClick = { favoritesOnly = !favoritesOnly },
@@ -405,10 +406,11 @@ private fun ProtocolChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(protocol.name) },
+        label = { Text(protocolLabel(protocol, strings)) },
         modifier = Modifier.height(40.dp),
     )
 }
@@ -419,12 +421,28 @@ private fun BandChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(band.name) },
+        label = { Text(bandLabel(band, strings)) },
         modifier = Modifier.height(40.dp),
     )
+}
+
+private fun protocolLabel(protocol: SdrProtocol, strings: Strings): String = when (protocol) {
+    SdrProtocol.KIWI -> strings[StringKey.ProtocolKiwi]
+    SdrProtocol.OPENWEBRX -> strings[StringKey.ProtocolOpenwebrx]
+    SdrProtocol.WEBSDR -> strings[StringKey.ProtocolWebsdr]
+    SdrProtocol.WEB888 -> strings[StringKey.ProtocolWeb888]
+    SdrProtocol.FMDX -> strings[StringKey.ProtocolFmdx]
+}
+
+private fun bandLabel(band: Band, strings: Strings): String = when (band) {
+    Band.HF -> strings[StringKey.BandHf]
+    Band.VHF -> strings[StringKey.BandVhf]
+    Band.UHF -> strings[StringKey.BandUhf]
+    Band.FM -> strings[StringKey.BandFm]
 }
 
 @Composable
@@ -553,7 +571,7 @@ private fun ReceiverTile(
         Column(Modifier.padding(12.dp)) {
             Text(receiver.name, style = MaterialTheme.typography.titleSmall)
             Text(
-                "${receiver.protocol} · ${receiver.displayLocation} · ${receiver.band ?: "-"}",
+                "${protocolLabel(receiver.protocol, strings)} · ${receiver.displayLocation} · ${receiver.band?.let { bandLabel(it, strings) } ?: strings[StringKey.UnknownBand]}",
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(if (receiver.online) strings[StringKey.OnlineStatus] else strings[StringKey.OfflineUnknown], style = MaterialTheme.typography.labelSmall)

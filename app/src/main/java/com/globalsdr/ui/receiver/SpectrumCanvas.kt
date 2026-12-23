@@ -264,7 +264,7 @@ fun SpectrumCanvas(
 
         Text(
             // Single axis label; the per-tick boxes above carry numeric values.
-            text = if (signed != null) strings[StringKey.Db] else strings[StringKey.DbRelative],
+            text = if (signed != null) strings[StringKey.DbAxis] else strings[StringKey.DbRelative],
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 7.sp,
             modifier = Modifier
