@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import com.globalsdr.data.protocol.WaterfallPalette
 import com.globalsdr.domain.model.DemodMode
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,8 @@ fun WaterfallCanvas(
     onZoom: (Float, Long) -> Unit,
     onCenterStrongest: () -> Unit,
     onPanEnd: () -> Unit,
+    onMarkerTune: (Long) -> Unit = {},
+    onMarkerTuneEnd: () -> Unit = {},
     fineTuning: Boolean,
     frequencyHz: Long,
     filterBandwidthHz: Int = 0,
@@ -65,11 +68,14 @@ fun WaterfallCanvas(
     val currentCenterHz by rememberUpdatedState(centerHz)
     val currentSpanHz by rememberUpdatedState(spanHz)
     val currentWidthPx by rememberUpdatedState(widthPx)
+    val currentFrequencyHz by rememberUpdatedState(frequencyHz)
     val rows = viewModel.waterfallRows
     val binsAreDb = viewModel.waterfallBinsAreDb
     val renderer = remember { WaterfallRenderer() }
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     var lastReset by remember { mutableIntStateOf(-1) }
+    val density = LocalDensity.current
+    val markerHitPx = with(density) { MARKER_HIT_DP.dp.toPx() }
 
     // Incremental: the renderer keeps one bitmap and shifts it in place, so a
     // new frame costs about one row instead of rebuilding the whole 200-row
@@ -97,8 +103,12 @@ fun WaterfallCanvas(
                         .fillMaxSize()
                         .onSizeChanged { widthPx = it.width }
                         .pointerInput(Unit) {
+                            val widthPx = size.width
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
+                                if (dragMarkerIfHit(down.id, down.position.x, widthPx, markerHitPx, currentCenterHz, currentSpanHz, currentFrequencyHz, onMarkerTune, onMarkerTuneEnd)) {
+                                    return@awaitEachGesture
+                                }
                                 var startX = down.position.x
                                 var startY = down.position.y
                                 var startCenter = currentCenterHz
@@ -432,6 +442,7 @@ private fun DrawScope.drawTuningOverlay(
         drawRect(Color(0x33FFD34A), topLeft = Offset(x1, 0f), size = Size(x2 - x1, h))
     }
     val xT = ((frequencyHz - left) * w / spanHz).toFloat().coerceIn(0f, w)
+    drawLine(Color(0xFFFFD34A), Offset(xT, 0f), Offset(xT, h), strokeWidth = 2f)
     val triangle = Path().apply {
         moveTo(xT - 7f, 0f)
         lineTo(xT + 7f, 0f)

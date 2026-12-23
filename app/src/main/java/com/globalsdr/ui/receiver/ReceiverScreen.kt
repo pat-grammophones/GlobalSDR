@@ -63,6 +63,8 @@ private fun WaterfallPanel(
             centerHz = viewModel.centerHz,
             spanHz = viewModel.spanHz,
             frequencyHz = viewModel.frequency,
+            onMarkerTune = { viewModel.dragTo(it) },
+            onMarkerTuneEnd = { viewModel.finishDragTune() },
             modifier = Modifier.fillMaxWidth().height(96.dp),
         )
         Column(Modifier.fillMaxWidth().weight(1f)) {
@@ -74,6 +76,8 @@ private fun WaterfallPanel(
                     onTune = { viewModel.tune(it, viewModel.mode) },
                     onPan = { viewModel.panAndTune(it) },
                     onPanEnd = { viewModel.finishPan() },
+                    onMarkerTune = { viewModel.dragTo(it) },
+                    onMarkerTuneEnd = { viewModel.finishDragTune() },
                     fineTuning = fineTuning,
                     onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
                     onCenterStrongest = {

@@ -15,7 +15,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -97,11 +101,17 @@ fun SpectrumCanvas(
     centerHz: Long,
     spanHz: Long,
     frequencyHz: Long,
+    onMarkerTune: (Long) -> Unit = {},
+    onMarkerTuneEnd: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var heightPx by remember { mutableIntStateOf(0) }
     var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val markerHitPx = with(density) { MARKER_HIT_DP.dp.toPx() }
+    val currentCenterHz by rememberUpdatedState(centerHz)
+    val currentSpanHz by rememberUpdatedState(spanHz)
+    val currentFrequencyHz by rememberUpdatedState(frequencyHz)
     val leftHz = centerHz - spanHz / 2
     val signed = viewModel.spectrumFrame?.binsCentidB
     // Only read the waterfall rows when there is no signed spectrum frame;
@@ -111,10 +121,19 @@ fun SpectrumCanvas(
     val offset = viewModel.displayOffsetDb
 
     Box(modifier = modifier) {
-        Canvas(Modifier.fillMaxSize().onSizeChanged {
-                widthPx = it.width
-                heightPx = it.height
-            }) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .onSizeChanged {
+                    widthPx = it.width
+                    heightPx = it.height
+                }
+                .pointerInput(Unit) {
+                    val widthPx = size.width
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        dragMarkerIfHit(down.id, down.position.x, widthPx, markerHitPx, currentCenterHz, currentSpanHz, currentFrequencyHz, onMarkerTune, onMarkerTuneEnd)
+                    }
+                }) {
             val w = size.width
             val h = size.height
             if (bins != null) {

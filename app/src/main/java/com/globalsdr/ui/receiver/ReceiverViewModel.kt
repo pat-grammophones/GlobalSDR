@@ -44,8 +44,8 @@ internal object SpectrumMapping {
      */
     fun freqAt(centerHz: Long, spanHz: Long, widthPx: Int, x: Float): Long {
         val w = if (widthPx > 0) widthPx else FALLBACK_WIDTH_PX.toInt()
-        val hzPer = hzPerPx(spanHz, widthPx).toDouble()
-        return (centerHz + (x - w / 2f) * hzPer).toLong()
+        val hzPer = spanHz.toDouble() / w
+        return (centerHz + (x.toDouble() - w / 2.0) * hzPer).toLong()
     }
 }
 
@@ -528,6 +528,51 @@ class ReceiverViewModel(
         tuneJob = null
         lastTuneAt = System.currentTimeMillis()
         tuneJob = viewModelScope.launch { connection?.tune(target, mode) }
+    }
+
+    // Marker dragging: moves the tuned frequency without changing the display
+    // centre (offset tuning), coalesced like panAndTune so the receiver socket
+    // is not flooded. Sends the final position on finishDragTune().
+    private var lastDragTuneAt = 0L
+    private var pendingDragTune: Long? = null
+    private var dragTuneJob: Job? = null
+
+    fun dragTo(newFrequency: Long) {
+        val range = connection?.tunableRangeHz
+        val target = range?.let { newFrequency.coerceIn(it.start, it.endInclusive) } ?: newFrequency
+        frequency = target
+        val now = System.currentTimeMillis()
+        if (now - lastDragTuneAt >= 50L) {
+            lastDragTuneAt = now
+            pendingDragTune = null
+            dragTuneJob?.cancel()
+            dragTuneJob = null
+            val t = target
+            dragTuneJob = viewModelScope.launch { connection?.tune(t, mode) }
+        } else {
+            pendingDragTune = target
+            dragTuneJob?.cancel()
+            dragTuneJob = viewModelScope.launch {
+                delay((50L - (now - lastDragTuneAt)).coerceAtLeast(0L))
+                val t = pendingDragTune ?: return@launch
+                pendingDragTune = null
+                lastDragTuneAt = System.currentTimeMillis()
+                connection?.tune(t, mode)
+            }
+        }
+    }
+
+    fun finishDragTune() {
+        val target = pendingDragTune
+        pendingDragTune = null
+        dragTuneJob?.cancel()
+        dragTuneJob = null
+        if (target == null) return
+        lastDragTuneAt = System.currentTimeMillis()
+        viewModelScope.launch {
+            connection?.tune(target, mode)
+            receiver?.urlHash?.let { repository.saveTuning(it, target, mode) }
+        }
     }
 
     fun zoom(factor: Float, anchorHz: Long? = null) {
