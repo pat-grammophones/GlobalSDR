@@ -663,7 +663,7 @@ private fun FrequencyHeader(
                 ) {
                     Text(viewModel.mode.name, color = RadioBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text("·", color = RadioFaint)
-                    Text(receiver.band?.name ?: "—", color = RadioTextDim, fontSize = 10.sp)
+                    Text(receiver.band?.let { bandLabel(it, strings) } ?: strings[StringKey.UnknownBand], color = RadioTextDim, fontSize = 10.sp)
                     Text("· " + strings[StringKey.BandwidthAbbrev] + " " + FilterBandwidth.format(viewModel.filterBandwidthHz), color = RadioTextDim, fontSize = 10.sp)
                     if (viewModel.splitHz > 0) {
                         Text("· " + strings[StringKey.Split].format(formatHz(viewModel.splitHz)), color = RadioAmber, fontSize = 10.sp)
