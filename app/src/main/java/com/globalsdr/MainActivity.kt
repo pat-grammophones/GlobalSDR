@@ -36,13 +36,13 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.getStringExtra("dump_diagnostics") == "1") {
             val handler = Handler(Looper.getMainLooper())
-            val writer = Runnable {
+            val writeDump = {
                 val text = SystemDiagnostics.report() + "\n\n--- LOG ---\n" + SystemDiagnostics.logText()
                 File(filesDir, "diagnostics_dump.txt").writeText(text)
                 android.util.Log.d("DiagDump", "wrote files/diagnostics_dump.txt")
-                handler.postDelayed(writer, 30_000)
             }
-            handler.post(writer)
+            handler.post { writeDump() }
+            handler.postDelayed({ writeDump() }, 30_000)
         }
         handleIntent(intent)
         enableEdgeToEdge()
