@@ -1093,24 +1093,30 @@ private fun ScopeColumn(
     val density = LocalDensity.current
     var totalHeightPx by remember { mutableStateOf(0) }
     var headerHeightPx by remember { mutableStateOf(0) }
-    var waterfallHeightDp by remember { mutableStateOf(0f) }
+    var rulerTopPx by remember { mutableStateOf(0f) }
     var userAdjusted by remember { mutableStateOf(false) }
     val spectrumDp = if (compact) 140.dp else 210.dp
     val rulerDp = 30.dp
-    val dividerDp = 24.dp
     val gapDp = 4.dp
     val minWaterfallDp = 80f
-    val maxWaterfallDp = if (totalHeightPx > 0 && headerHeightPx > 0) {
-        val fixedPx = with(density) {
-            (spectrumDp + rulerDp + dividerDp + gapDp + gapDp).toPx()
-        } + headerHeightPx
-        ((totalHeightPx - fixedPx) / density.density).coerceAtLeast(0f)
-    } else 300f
-    val defaultWaterfallDp = (maxWaterfallDp * 0.5f)
-        .coerceIn(minWaterfallDp, maxWaterfallDp.coerceAtLeast(minWaterfallDp))
-    val waterfallHeight = if (userAdjusted) waterfallHeightDp else defaultWaterfallDp
-    val currentWaterfallHeight by rememberUpdatedState(waterfallHeight)
-    val currentMaxWaterfallDp by rememberUpdatedState(maxWaterfallDp)
+    val waterfallTopPx = headerHeightPx.toFloat() + with(density) { (spectrumDp + gapDp).toPx() }
+    val minRulerTopPx = waterfallTopPx + with(density) { minWaterfallDp.dp.toPx() }
+    val maxRulerTopPx = if (totalHeightPx > 0) {
+        (totalHeightPx - with(density) { rulerDp.toPx() }).coerceAtLeast(minRulerTopPx)
+    } else minRulerTopPx
+    val defaultRulerTopPx = if (maxRulerTopPx > minRulerTopPx) {
+        minRulerTopPx + (maxRulerTopPx - minRulerTopPx) * 0.5f
+    } else minRulerTopPx
+    val currentRulerTopPx = if (userAdjusted) rulerTopPx else defaultRulerTopPx
+    val waterfallHeightPx = (currentRulerTopPx - waterfallTopPx)
+        .coerceIn(0f, (maxRulerTopPx - waterfallTopPx).coerceAtLeast(0f))
+    val waterfallHeightDp = (waterfallHeightPx / density.density).coerceIn(
+        minWaterfallDp,
+        ((maxRulerTopPx - waterfallTopPx) / density.density).coerceAtLeast(minWaterfallDp),
+    )
+    val currentRulerTopState by rememberUpdatedState(currentRulerTopPx)
+    val currentMinRulerTopPx by rememberUpdatedState(minRulerTopPx)
+    val currentMaxRulerTopPx by rememberUpdatedState(maxRulerTopPx)
 
     Column(modifier.onSizeChanged { totalHeightPx = it.height }) {
         Row(
@@ -1147,7 +1153,7 @@ private fun ScopeColumn(
         Spacer(Modifier.height(gapDp))
 
         Box(
-            Modifier.fillMaxWidth().height(waterfallHeight.dp),
+            Modifier.fillMaxWidth().height(waterfallHeightDp.dp),
         ) {
             WaterfallCanvas(
                 viewModel = viewModel,
@@ -1171,36 +1177,29 @@ private fun ScopeColumn(
                 onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
                 modifier = Modifier.fillMaxSize(),
             )
-            Box(
-                Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(dividerDp)
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, delta ->
-                            change.consume()
-                            val newHeight = (currentWaterfallHeight + delta.y / density.density)
-                                .coerceIn(minWaterfallDp, currentMaxWaterfallDp)
-                            waterfallHeightDp = newHeight
-                            userAdjusted = true
-                        }
-                    },
-            ) {
-                Box(
-                    Modifier.fillMaxWidth().height(2.dp)
-                        .align(Alignment.Center)
-                        .background(RadioAmber),
-                )
-            }
+        }
+
+        Box(
+            Modifier.fillMaxWidth().height(rulerDp)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, delta ->
+                        change.consume()
+                        val newTop = (currentRulerTopState + delta.y)
+                            .coerceIn(currentMinRulerTopPx, currentMaxRulerTopPx)
+                        rulerTopPx = newTop
+                        userAdjusted = true
+                    }
+                },
+        ) {
+            FrequencyRuler(
+                centerHz = viewModel.centerHz,
+                spanHz = viewModel.spanHz,
+                frequencyHz = viewModel.frequency,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         Spacer(Modifier.weight(1f))
-
-        FrequencyRuler(
-            centerHz = viewModel.centerHz,
-            spanHz = viewModel.spanHz,
-            frequencyHz = viewModel.frequency,
-            modifier = Modifier.fillMaxWidth().height(rulerDp),
-        )
     }
 }
 
