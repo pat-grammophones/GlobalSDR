@@ -75,6 +75,14 @@ class CenteringOnRetuneTest {
         assertEquals("display centre must not move when dragging", center0, vm.centerHz)
         assertEquals(433_700_000L, vm.frequency)
         vm.finishDragTune()
+
+        // Background pan should also tune without moving the receiver centre.
+        vm.panAndTune(434_500_000L)
+        withTimeout(10_000) { while (vm.frequency != 434_500_000L) delay(100) }
+        delay(2_000)
+        println("AFTER_PAN center=${vm.centerHz} freq=${vm.frequency}")
+        assertEquals("display centre must not move when panning", center0, vm.centerHz)
+        assertEquals(434_500_000L, vm.frequency)
         vm.stop()
     }
 }
