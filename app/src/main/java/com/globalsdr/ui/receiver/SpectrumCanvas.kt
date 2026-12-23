@@ -101,6 +101,9 @@ fun SpectrumCanvas(
     centerHz: Long,
     spanHz: Long,
     frequencyHz: Long,
+    filterBandwidthHz: Int = 0,
+    onBandwidthChange: (Int) -> Unit = {},
+    onBandwidthEnd: () -> Unit = {},
     onMarkerTune: (Long) -> Unit = {},
     onMarkerTuneEnd: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -109,9 +112,11 @@ fun SpectrumCanvas(
     var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val markerHitPx = with(density) { MARKER_HIT_DP.dp.toPx() }
+    val bandwidthHitPx = with(density) { BANDWIDTH_HIT_DP.dp.toPx() }
     val currentCenterHz by rememberUpdatedState(centerHz)
     val currentSpanHz by rememberUpdatedState(spanHz)
     val currentFrequencyHz by rememberUpdatedState(frequencyHz)
+    val currentBandwidthHz by rememberUpdatedState(filterBandwidthHz)
     val leftHz = centerHz - spanHz / 2
     val signed = viewModel.spectrumFrame?.binsCentidB
     // Only read the waterfall rows when there is no signed spectrum frame;
@@ -131,6 +136,22 @@ fun SpectrumCanvas(
                     val widthPx = size.width
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        if (dragBandwidthIfHit(
+                                down.id,
+                                down.position.x,
+                                widthPx,
+                                currentCenterHz,
+                                currentSpanHz,
+                                currentFrequencyHz,
+                                currentBandwidthHz,
+                                bandwidthHitPx,
+                                markerHitPx,
+                                onBandwidthChange,
+                                onBandwidthEnd,
+                            )
+                        ) {
+                            return@awaitEachGesture
+                        }
                         dragMarkerIfHit(down.id, down.position.x, widthPx, markerHitPx, currentCenterHz, currentSpanHz, currentFrequencyHz, onMarkerTune, onMarkerTuneEnd)
                     }
                 }) {
@@ -185,15 +206,7 @@ fun SpectrumCanvas(
             }
 
             if (spanHz > 0) {
-                val xTuned = ((frequencyHz - leftHz) * w / spanHz).toFloat().coerceIn(0f, w)
-                drawLine(Color(0xFFFFD34A), Offset(xTuned, 0f), Offset(xTuned, h), strokeWidth = 2f)
-                val triangle = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(xTuned - 7f, 0f)
-                    lineTo(xTuned + 7f, 0f)
-                    lineTo(xTuned, 8f)
-                    close()
-                }
-                drawPath(triangle, Color(0xFFFFD34A))
+                drawFilterOverlay(centerHz, spanHz, frequencyHz, filterBandwidthHz)
                 drawLine(Color(0x66FFFFFF), Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1f)
             }
         }

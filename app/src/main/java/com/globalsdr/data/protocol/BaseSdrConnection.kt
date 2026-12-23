@@ -203,12 +203,21 @@ abstract class BaseSdrConnection(
         _connectionState.value = ConnectionState.DISCONNECTED
     }
 
-    override suspend fun tune(frequencyHz: Long, mode: DemodMode) {
+    override suspend fun tune(
+        frequencyHz: Long,
+        mode: DemodMode,
+        bandwidthHz: Int,
+    ) {
         check(_connectionState.value == ConnectionState.STREAMING) { "Not streaming" }
         _currentFrequency.value = frequencyHz
         _demodMode.value = mode
-        sendTune(frequencyHz, mode, tuneBandwidth(mode))
+        val bw = bandwidthHz.takeIf { it > 0 } ?: tuneBandwidth(mode)
+        currentBandwidthHz = bw
+        sendTune(frequencyHz, mode, bw)
     }
+
+    /** Bandwidth last sent to the server; keeps squelch updates on the same cuts. */
+    protected var currentBandwidthHz: Int = 0
 
     protected open fun tuneBandwidth(mode: DemodMode): Int = when (mode) {
         DemodMode.NFM -> 12_500
@@ -217,6 +226,7 @@ abstract class BaseSdrConnection(
 
     override suspend fun setBandwidth(hz: Int) {
         check(_connectionState.value == ConnectionState.STREAMING) { "Not streaming" }
+        currentBandwidthHz = hz
         sendTune(_currentFrequency.value, _demodMode.value, hz)
     }
 

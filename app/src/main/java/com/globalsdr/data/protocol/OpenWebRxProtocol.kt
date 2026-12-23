@@ -6,6 +6,7 @@ package com.globalsdr.data.protocol
 import android.util.Log
 import com.globalsdr.BuildConfig
 import com.globalsdr.domain.model.DemodMode
+import com.globalsdr.domain.model.FilterBandwidth
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.json.JSONObject
@@ -90,13 +91,13 @@ object OpenWebRxProtocol {
         return bins to fft
     }
 
-    fun cuts(mode: DemodMode, bandwidthHz: Int): Pair<Int, Int> = when (mode) {
-        DemodMode.AM -> -4000 to 4000
-        DemodMode.FM, DemodMode.NFM -> -4000 to 4000
-        DemodMode.CW -> 700 to 900
-        DemodMode.LSB -> -2750 to -150
-        DemodMode.USB -> 150 to 2750
-        DemodMode.WFM -> -100000 to 100000
+    fun cuts(mode: DemodMode, bandwidthHz: Int): Pair<Int, Int> {
+        // Symmetric around the centre: the two display boundaries and the DSP
+        // cuts always describe the same passband. A zero/absent value uses the
+        // mode default; the value is clamped to the backend range.
+        val bw = FilterBandwidth.clamp(bandwidthHz.takeIf { it > 0 } ?: FilterBandwidth.defaultFor(mode))
+        val half = bw / 2
+        return -half to half
     }
 
     /**

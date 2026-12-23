@@ -7,6 +7,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.globalsdr.domain.model.DemodMode
 
 class OpenWebRxConnectionTest {
     @Test
@@ -29,7 +30,7 @@ class OpenWebRxConnectionTest {
 
     @Test
     fun `dsp control includes cuts and offset`() {
-        val json = OpenWebRxProtocol.dspcontrolJson(123_000, com.globalsdr.domain.model.DemodMode.USB, 150, 2700, null)
+        val json = OpenWebRxProtocol.dspcontrolJson(123_000, DemodMode.USB, 150, 2700, null)
         val root = JSONObject(json)
         assertEquals("dspcontrol", root.getString("type"))
         val params = root.getJSONObject("params")
@@ -38,5 +39,14 @@ class OpenWebRxConnectionTest {
         assertEquals(150, params.getInt("low_cut"))
         assertEquals(2700, params.getInt("high_cut"))
         assertTrue(root.toString().contains("start").not())
+    }
+
+    @Test
+    fun `cuts follow the requested bandwidth symmetrically`() {
+        assertEquals(-1_200 to 1_200, OpenWebRxProtocol.cuts(DemodMode.USB, 2_400))
+        assertEquals(-6_250 to 6_250, OpenWebRxProtocol.cuts(DemodMode.NFM, 12_500))
+        assertEquals(-100_000 to 100_000, OpenWebRxProtocol.cuts(DemodMode.WFM, 200_000))
+        assertEquals(-1_500 to 1_500, OpenWebRxProtocol.cuts(DemodMode.USB, 0)) // mode default
+        assertEquals(-500_000 to 500_000, OpenWebRxProtocol.cuts(DemodMode.USB, 2_000_000)) // clamped
     }
 }

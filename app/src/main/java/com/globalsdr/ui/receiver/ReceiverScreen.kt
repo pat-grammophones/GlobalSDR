@@ -63,6 +63,9 @@ private fun WaterfallPanel(
             centerHz = viewModel.centerHz,
             spanHz = viewModel.spanHz,
             frequencyHz = viewModel.frequency,
+            filterBandwidthHz = viewModel.filterBandwidthHz,
+            onBandwidthChange = { viewModel.setFilterBandwidth(it) },
+            onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
             onMarkerTune = { viewModel.dragTo(it) },
             onMarkerTuneEnd = { viewModel.finishDragTune() },
             modifier = Modifier.fillMaxWidth().height(96.dp),
@@ -84,7 +87,9 @@ private fun WaterfallPanel(
                         viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
                     },
                     frequencyHz = viewModel.frequency,
-                    filterBandwidthHz = filterBandwidthHz(viewModel.mode),
+                    filterBandwidthHz = viewModel.filterBandwidthHz,
+                    onBandwidthChange = { viewModel.setFilterBandwidth(it) },
+                    onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -172,8 +177,10 @@ fun ReceiverScreen(
                 mode = viewModel.mode,
                 fineTuning = fineTuning,
                 onFineTuningChange = { fineTuning = it },
+                bandwidthHz = viewModel.filterBandwidthHz,
+                onResetBandwidth = viewModel::resetFilterBandwidth,
                 onFrequencyChange = { viewModel.tune(it, viewModel.mode) },
-                onModeChange = { viewModel.tune(viewModel.frequency, it) },
+                onModeChange = { viewModel.selectMode(it) },
                 onShowFrequencies = { showFrequencies = true },
                 onAddFrequency = { showAdd = true },
                 frequencyRange = frequencyRange,
@@ -404,8 +411,4 @@ private fun WebSdrView(url: String) {
     )
 }
 
-private fun filterBandwidthHz(mode: DemodMode): Int = when (mode) {
-    DemodMode.WFM, DemodMode.FM -> 200_000
-    DemodMode.NFM -> 12_500
-    else -> 3_000
-}
+

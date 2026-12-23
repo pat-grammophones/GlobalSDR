@@ -39,6 +39,18 @@ class MarkerDragTest {
     }
 
     @Test
+    fun backgroundDragRightRaisesFrequency() {
+        val startCenter = 433_925_000L
+        val span = 2_800_000L
+        val width = 1200
+        val center = DragMapping.newCenter(
+            startCenter, span, width, 300f, 900f, fine = false,
+        )
+        assertTrue("dragging right must raise the frequency", center > startCenter)
+        assertEquals(startCenter + 1_400_000L, center)
+    }
+
+    @Test
     fun hitRadius() {
         val markerX = 600.0
         assertTrue(isMarkerHit(600f, markerX, 100f))

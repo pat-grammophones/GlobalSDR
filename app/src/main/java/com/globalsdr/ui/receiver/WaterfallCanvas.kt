@@ -62,6 +62,8 @@ fun WaterfallCanvas(
     fineTuning: Boolean,
     frequencyHz: Long,
     filterBandwidthHz: Int = 0,
+    onBandwidthChange: (Int) -> Unit = {},
+    onBandwidthEnd: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var widthPx by remember { mutableIntStateOf(0) }
@@ -69,6 +71,7 @@ fun WaterfallCanvas(
     val currentSpanHz by rememberUpdatedState(spanHz)
     val currentWidthPx by rememberUpdatedState(widthPx)
     val currentFrequencyHz by rememberUpdatedState(frequencyHz)
+    val currentBandwidthHz by rememberUpdatedState(filterBandwidthHz)
     val rows = viewModel.waterfallRows
     val binsAreDb = viewModel.waterfallBinsAreDb
     val renderer = remember { WaterfallRenderer() }
@@ -76,6 +79,7 @@ fun WaterfallCanvas(
     var lastReset by remember { mutableIntStateOf(-1) }
     val density = LocalDensity.current
     val markerHitPx = with(density) { MARKER_HIT_DP.dp.toPx() }
+    val bandwidthHitPx = with(density) { BANDWIDTH_HIT_DP.dp.toPx() }
 
     // Incremental: the renderer keeps one bitmap and shifts it in place, so a
     // new frame costs about one row instead of rebuilding the whole 200-row
@@ -106,12 +110,37 @@ fun WaterfallCanvas(
                             val widthPx = size.width
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
+                                if (dragBandwidthIfHit(
+                                        down.id,
+                                        down.position.x,
+                                        widthPx,
+                                        currentCenterHz,
+                                        currentSpanHz,
+                                        currentFrequencyHz,
+                                        currentBandwidthHz,
+                                        bandwidthHitPx,
+                                        markerHitPx,
+                                        onBandwidthChange,
+                                        onBandwidthEnd,
+                                    )
+                                ) {
+                                    return@awaitEachGesture
+                                }
                                 if (dragMarkerIfHit(down.id, down.position.x, widthPx, markerHitPx, currentCenterHz, currentSpanHz, currentFrequencyHz, onMarkerTune, onMarkerTuneEnd)) {
                                     return@awaitEachGesture
                                 }
                                 var startX = down.position.x
                                 var startY = down.position.y
-                                var startCenter = currentCenterHz
+                                // Anchor the pan on the frequency under the finger,
+                                // not on the display centre: the receiver centre is
+                                // fixed on OpenWebRX, and this keeps the marker from
+                                // jumping when a background drag starts.
+                                var startCenter = SpectrumMapping.freqAt(
+                                    currentCenterHz,
+                                    currentSpanHz,
+                                    currentWidthPx,
+                                    startX,
+                                )
                                 var startSpan = currentSpanHz
                                 var startWidth = currentWidthPx
                                 var startFine = fineTuning
@@ -231,7 +260,7 @@ fun WaterfallCanvas(
                     val h = size.height
                     drawRect(Color.Black)
                     image?.let { drawImage(image = it, dstSize = IntSize(w.roundToInt(), h.roundToInt())) }
-                    drawTuningOverlay(centerHz, spanHz, frequencyHz, filterBandwidthHz)
+                    drawFilterOverlay(centerHz, spanHz, frequencyHz, filterBandwidthHz)
                     drawLine(Color(0x66FFFFFF), Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1f)
                 }
 
@@ -425,29 +454,4 @@ fun WaterfallLegend(
     }
 }
 
-private fun DrawScope.drawTuningOverlay(
-    centerHz: Long,
-    spanHz: Long,
-    frequencyHz: Long,
-    filterBandwidthHz: Int,
-) {
-    if (spanHz <= 0 || filterBandwidthHz <= 0) return
-    val left = centerHz - spanHz / 2
-    val w = size.width
-    val h = size.height
-    val half = filterBandwidthHz / 2f
-    val x1 = ((frequencyHz - half - left) * w / spanHz).toFloat().coerceIn(0f, w)
-    val x2 = ((frequencyHz + half - left) * w / spanHz).toFloat().coerceIn(0f, w)
-    if (x2 > x1) {
-        drawRect(Color(0x33FFD34A), topLeft = Offset(x1, 0f), size = Size(x2 - x1, h))
-    }
-    val xT = ((frequencyHz - left) * w / spanHz).toFloat().coerceIn(0f, w)
-    drawLine(Color(0xFFFFD34A), Offset(xT, 0f), Offset(xT, h), strokeWidth = 2f)
-    val triangle = Path().apply {
-        moveTo(xT - 7f, 0f)
-        lineTo(xT + 7f, 0f)
-        lineTo(xT, 8f)
-        close()
-    }
-    drawPath(triangle, Color(0xFFFFD34A))
-}
+

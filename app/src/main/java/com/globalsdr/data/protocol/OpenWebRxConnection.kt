@@ -44,7 +44,11 @@ class OpenWebRxConnection(
     override val tunableRangeHz: ClosedRange<Long>?
         get() = tunableRangeFor(centerFreq, sampleRate.toLong())
 
-    override suspend fun tune(frequencyHz: Long, mode: DemodMode) {
+    override suspend fun tune(
+        frequencyHz: Long,
+        mode: DemodMode,
+        bandwidthHz: Int,
+    ) {
         val range = tunableRangeHz
         val target = if (range != null) {
             frequencyHz.coerceIn(range.start, range.endInclusive)
@@ -57,7 +61,7 @@ class OpenWebRxConnection(
                 "requested $frequencyHz Hz outside $range, tuning $target Hz instead",
             )
         }
-        super.tune(target, mode)
+        super.tune(target, mode, bandwidthHz)
     }
 
     init {
@@ -110,7 +114,7 @@ class OpenWebRxConnection(
         val socket = audioSocketOrNull() ?: return
         if (!started || centerFreq == 0L) return
         val offset = (currentFrequency.value - centerFreq).toInt()
-        val (low, high) = OpenWebRxProtocol.cuts(demodMode.value, tuneBandwidth(demodMode.value))
+        val (low, high) = OpenWebRxProtocol.cuts(demodMode.value, currentBandwidthHz.takeIf { it > 0 } ?: tuneBandwidth(demodMode.value))
         socket.send(OpenWebRxProtocol.dspcontrolJson(offset, demodMode.value, low, high, null, level))
     }
 

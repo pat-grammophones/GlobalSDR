@@ -36,7 +36,7 @@ interface SdrConnection {
 
     suspend fun connect()
     suspend fun disconnect()
-    suspend fun tune(frequencyHz: Long, mode: DemodMode)
+    suspend fun tune(frequencyHz: Long, mode: DemodMode, bandwidthHz: Int = 0)
     suspend fun setBandwidth(hz: Int)
     suspend fun setVolume(percent: Int)
 

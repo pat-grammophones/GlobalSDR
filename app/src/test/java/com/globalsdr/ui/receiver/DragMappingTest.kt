@@ -10,23 +10,23 @@ class DragMappingTest {
     private val width = 1200
 
     @Test
-    fun normalDragRightLowersFrequency() {
+    fun normalDragRightRaisesFrequency() {
         val center = DragMapping.newCenter(start, wideSpan, width, 0f, 100f, fine = false)
-        // 100 px / 1200 px * 2.4 MHz = 200 kHz lower
-        assertEquals(93_800_000L, center)
+        // 100 px / 1200 px * 2.4 MHz = 200 kHz higher, matching the marker drag.
+        assertEquals(94_200_000L, center)
     }
 
     @Test
-    fun normalDragLeftRaisesFrequency() {
+    fun normalDragLeftLowersFrequency() {
         val center = DragMapping.newCenter(start, wideSpan, width, 0f, -100f, fine = false)
-        assertEquals(94_200_000L, center)
+        assertEquals(93_800_000L, center)
     }
 
     @Test
     fun fineDragUsesSmallerSteps() {
         val center = DragMapping.newCenter(start, wideSpan, width, 0f, 100f, fine = true)
         // 100 px -> 20 kHz
-        assertEquals(93_980_000L, center)
+        assertEquals(94_020_000L, center)
     }
 
     @Test
@@ -34,9 +34,9 @@ class DragMappingTest {
         val narrowCenter = DragMapping.newCenter(start, 1_200_000L, 600, 0f, 100f, fine = false)
         val wideCenter = DragMapping.newCenter(start, wideSpan, width, 0f, 100f, fine = false)
         val smallCenter = DragMapping.newCenter(start, 600_000L, 600, 0f, 100f, fine = false)
-        assertEquals(93_800_000L, narrowCenter)
-        assertEquals(93_800_000L, wideCenter)
-        assertEquals(93_900_000L, smallCenter)
+        assertEquals(94_200_000L, narrowCenter)
+        assertEquals(94_200_000L, wideCenter)
+        assertEquals(94_100_000L, smallCenter)
     }
 
     @Test
@@ -51,8 +51,8 @@ class DragMappingTest {
             // Each event is evaluated from the original drag anchor, as a real drag does.
             center = DragMapping.newCenter(start, wideSpan, width, 0f, cumulativePx, fine = false)
         }
-        assertEquals(93_800_000L, center)
-        assertTrue(center < start)
+        assertEquals(94_200_000L, center)
+        assertTrue(center > start)
     }
 
     @Test
@@ -65,13 +65,13 @@ class DragMappingTest {
         val change = DragMapping.frequencyChange(wideSpan, width, 0.5f, fine = false)
         assertEquals(1000.0, change, 1e-9)
         val center = DragMapping.newCenter(start, wideSpan, width, 0f, 0.5f, fine = false)
-        assertEquals(start - 1000L, center)
+        assertEquals(start + 1000L, center)
     }
 
     @Test
     fun zoomedSpanUsesTheCurrentSpan() {
         // After zooming in the waterfall span is 600 kHz; 100 px is 100 kHz.
         val center = DragMapping.newCenter(start, 600_000L, 600, 0f, 100f, fine = false)
-        assertEquals(93_900_000L, center)
+        assertEquals(94_100_000L, center)
     }
 }

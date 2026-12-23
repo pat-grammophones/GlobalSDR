@@ -25,6 +25,7 @@ import com.globalsdr.data.protocol.SdrConnection
 import com.globalsdr.data.protocol.SdrConnectionException
 import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.DemodMode
+import com.globalsdr.domain.model.FilterBandwidth
 import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.data.protocol.ConnectToReceiver
@@ -96,7 +97,9 @@ internal object DragMapping {
         fine: Boolean,
     ): Long {
         val change = frequencyChange(startSpanHz, startWidthPx, currentX - startX, fine)
-        return (startCenterHz - change).toLong()
+        // Dragging right must raise the frequency, matching the marker drag and
+        // the tap mapping. The old minus sign moved the pan the wrong way.
+        return (startCenterHz + change).toLong()
     }
 }
 
@@ -166,6 +169,10 @@ class ReceiverViewModel(
         private set
     var mode by mutableStateOf(DemodMode.USB)
         private set
+
+    /** Active receiver filter bandwidth; symmetric around [frequency]. */
+    var filterBandwidthHz by mutableStateOf(FilterBandwidth.defaultFor(mode))
+        private set
     var entries by mutableStateOf<List<FrequencyEntry>>(emptyList())
     var isReconnecting by mutableStateOf(false)
         private set
@@ -215,6 +222,8 @@ class ReceiverViewModel(
     private var collectionJob: Job? = null
     private var targetHash: String? = null
     private var restoreDone = false
+    private var bandwidthJob: Job? = null
+    private var pendingBandwidthHz: Int? = null
 
     init {
         viewModelScope.launch {
@@ -239,7 +248,14 @@ class ReceiverViewModel(
         lastWaterfallTime = 0L
         waterfallAccMs = 0L
         frequency = receiver.defaultFrequencyHz ?: frequency
-        mode = receiver.defaultMode ?: mode
+        val defaultMode = receiver.defaultMode
+        if (defaultMode != null) {
+            if (defaultMode != mode) {
+                // A receiver default is a mode change: start from its filter default.
+                filterBandwidthHz = FilterBandwidth.defaultFor(defaultMode)
+            }
+            mode = defaultMode
+        }
         receiver.squelch?.let { applySquelch(it, userSet = true) }
         AudioControl.squelch = squelch
         viewModelScope.launch { repository.setLastReceiver(receiver.urlHash) }
@@ -337,9 +353,14 @@ class ReceiverViewModel(
                                     mode = connection?.demodMode?.value ?: mode
                                 } else {
                                     frequencyMessage = null
+                                    val savedMode = saved.second
+                                    if (savedMode != mode) {
+                                        // Restoring a different mode resets the filter to its default.
+                                        filterBandwidthHz = FilterBandwidth.defaultFor(savedMode)
+                                    }
                                     frequency = saved.first
-                                    mode = saved.second
-                                    connection?.tune(saved.first, saved.second)
+                                    mode = savedMode
+                                    connection?.tune(saved.first, savedMode, filterBandwidthHz)
                                 }
                             }
                         }
@@ -347,9 +368,14 @@ class ReceiverViewModel(
                 }
             }
             launch { conn.currentFrequency.collect { frequency = it } }
-            launch {
-                conn.demodMode.collect { newMode ->
-                    mode = newMode
+            launch { conn.demodMode.collect { newMode ->
+                    if (newMode != mode) {
+                        // The server changed mode: reset the manual filter.
+                        mode = newMode
+                        filterBandwidthHz = FilterBandwidth.defaultFor(newMode)
+                    } else {
+                        mode = newMode
+                    }
                     if (!squelchUserSet) {
                         val default = if (newMode == DemodMode.WFM) -150 else -20
                         applySquelch(default)
@@ -416,12 +442,61 @@ class ReceiverViewModel(
             return
         }
         frequencyMessage = null
+        val modeChanged = newMode != mode
         frequency = newFrequency
         mode = newMode
+        if (modeChanged) {
+            // A new reception mode resets the manual filter to its default.
+            filterBandwidthHz = FilterBandwidth.defaultFor(newMode)
+            bandwidthJob?.cancel()
+            bandwidthJob = null
+            pendingBandwidthHz = null
+        }
         val hash = receiver?.urlHash
         viewModelScope.launch {
             if (hash != null) repository.saveTuning(hash, newFrequency, newMode)
-            connection?.tune(newFrequency, newMode)
+            connection?.tune(newFrequency, newMode, filterBandwidthHz)
+        }
+    }
+
+    fun selectMode(newMode: DemodMode) {
+        tune(frequency, newMode)
+    }
+
+    fun setFilterBandwidth(hz: Int) {
+        val clamped = FilterBandwidth.clamp(hz)
+        if (clamped == filterBandwidthHz) return
+        filterBandwidthHz = clamped
+        pendingBandwidthHz = clamped
+        // Coalesce drag events; the final value is sent on gesture end.
+        bandwidthJob?.cancel()
+        bandwidthJob = viewModelScope.launch {
+            delay(50)
+            val value = pendingBandwidthHz ?: return@launch
+            connection?.tune(frequency, mode, value)
+            Log.d("FilterBandwidth", "applied mode=$mode bw=$value")
+        }
+    }
+
+    fun endFilterBandwidthDrag() {
+        bandwidthJob?.cancel()
+        bandwidthJob = null
+        val value = pendingBandwidthHz ?: return
+        pendingBandwidthHz = null
+        viewModelScope.launch {
+            connection?.tune(frequency, mode, value)
+            Log.d("FilterBandwidth", "applied mode=$mode bw=$value (end)")
+        }
+    }
+
+    fun resetFilterBandwidth() {
+        bandwidthJob?.cancel()
+        bandwidthJob = null
+        pendingBandwidthHz = null
+        filterBandwidthHz = FilterBandwidth.defaultFor(mode)
+        viewModelScope.launch {
+            connection?.tune(frequency, mode, filterBandwidthHz)
+            Log.d("FilterBandwidth", "reset mode=$mode bw=${filterBandwidthHz}")
         }
     }
 
@@ -507,7 +582,7 @@ class ReceiverViewModel(
             tuneJob?.cancel()
             tuneJob = null
             val target = newCenter
-            tuneJob = viewModelScope.launch { connection?.tune(target, mode) }
+            tuneJob = viewModelScope.launch { connection?.tune(target, mode, filterBandwidthHz) }
         } else {
             pendingTune = newCenter
             tuneJob?.cancel()
@@ -516,7 +591,7 @@ class ReceiverViewModel(
                 val target = pendingTune ?: return@launch
                 pendingTune = null
                 lastTuneAt = System.currentTimeMillis()
-                connection?.tune(target, mode)
+                connection?.tune(target, mode, filterBandwidthHz)
             }
         }
     }
@@ -527,7 +602,7 @@ class ReceiverViewModel(
         tuneJob?.cancel()
         tuneJob = null
         lastTuneAt = System.currentTimeMillis()
-        tuneJob = viewModelScope.launch { connection?.tune(target, mode) }
+        tuneJob = viewModelScope.launch { connection?.tune(target, mode, filterBandwidthHz) }
     }
 
     // Marker dragging: moves the tuned frequency without changing the display
@@ -548,7 +623,7 @@ class ReceiverViewModel(
             dragTuneJob?.cancel()
             dragTuneJob = null
             val t = target
-            dragTuneJob = viewModelScope.launch { connection?.tune(t, mode) }
+            dragTuneJob = viewModelScope.launch { connection?.tune(t, mode, filterBandwidthHz) }
         } else {
             pendingDragTune = target
             dragTuneJob?.cancel()
@@ -557,7 +632,7 @@ class ReceiverViewModel(
                 val t = pendingDragTune ?: return@launch
                 pendingDragTune = null
                 lastDragTuneAt = System.currentTimeMillis()
-                connection?.tune(t, mode)
+                connection?.tune(t, mode, filterBandwidthHz)
             }
         }
     }
@@ -570,7 +645,7 @@ class ReceiverViewModel(
         if (target == null) return
         lastDragTuneAt = System.currentTimeMillis()
         viewModelScope.launch {
-            connection?.tune(target, mode)
+            connection?.tune(target, mode, filterBandwidthHz)
             receiver?.urlHash?.let { repository.saveTuning(it, target, mode) }
         }
     }

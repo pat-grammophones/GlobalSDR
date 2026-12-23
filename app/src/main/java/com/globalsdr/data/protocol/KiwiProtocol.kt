@@ -4,6 +4,7 @@
 package com.globalsdr.data.protocol
 
 import com.globalsdr.domain.model.DemodMode
+import com.globalsdr.domain.model.FilterBandwidth
 
 object KiwiProtocol {
     const val USER_AGENT = "Mozilla/5.0 (Android) GlobalSDR/1.0"
@@ -26,13 +27,10 @@ object KiwiProtocol {
         DemodMode.WFM -> "wfm"
     }
 
-    fun cuts(mode: DemodMode, bandwidthHz: Int): Pair<Int, Int> = when (mode) {
-        DemodMode.AM -> -4900 to 4900
-        DemodMode.FM, DemodMode.NFM -> -15000 to 15000
-        DemodMode.CW -> 700 to 900
-        DemodMode.LSB -> -2700 to -150
-        DemodMode.USB -> 150 to 2700
-        DemodMode.WFM -> -100000 to 100000
+    fun cuts(mode: DemodMode, bandwidthHz: Int): Pair<Int, Int> {
+        val bw = FilterBandwidth.clamp(bandwidthHz.takeIf { it > 0 } ?: FilterBandwidth.defaultFor(mode))
+        val half = bw / 2
+        return -half to half
     }
 
     fun tuneCommand(freqHz: Long, mode: DemodMode, bandwidthHz: Int): String {
