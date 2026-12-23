@@ -90,7 +90,7 @@ fun WaterfallCanvas(
     // buffer (the old full rebuild plus 3x3 median measured ~36ms/frame here).
     LaunchedEffect(
         viewModel.waterfallVersion, viewModel.waterfallReset, binsAreDb, viewModel.displayOffsetDb,
-        viewModel.waterfallFullStartHz, viewModel.waterfallFullSpanHz, centerHz, spanHz, widthPx, heightPx,
+        viewModel.waterfallContrast, viewModel.waterfallFullStartHz, viewModel.waterfallFullSpanHz, centerHz, spanHz, widthPx, heightPx,
     ) {
         if (viewModel.waterfallReset != lastReset) {
             lastReset = viewModel.waterfallReset
@@ -101,7 +101,8 @@ fun WaterfallCanvas(
         val snapshot = rows.toList()
         val changed = withContext(Dispatchers.Default) {
             renderer.render(
-                snapshot, binsAreDb, viewModel.displayOffsetDb, viewModel.waterfallVersion,
+                snapshot, binsAreDb, viewModel.displayOffsetDb, viewModel.waterfallContrast,
+                viewModel.waterfallVersion,
                 fullBandStartHz, fullBandSpanHz, centerHz, spanHz, widthPx, heightPx,
             )
         }

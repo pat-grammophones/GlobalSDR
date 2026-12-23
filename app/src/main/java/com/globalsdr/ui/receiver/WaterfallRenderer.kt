@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.globalsdr.data.protocol.WaterfallPalette
+import kotlin.math.roundToInt
 
 /**
  * Renders the waterfall at the canvas pixel size (no vertical scaling) and
@@ -36,6 +37,7 @@ internal class WaterfallRenderer {
     private var lastSpan = 0L
     private var lastBinsAreDb = true
     private var lastOffset = Float.NaN
+    private var lastContrast = Float.NaN
 
     val image: ImageBitmap? get() = bitmap?.asImageBitmap()
 
@@ -50,6 +52,7 @@ internal class WaterfallRenderer {
         lastSpan = 0
         lastBinsAreDb = true
         lastOffset = Float.NaN
+        lastContrast = Float.NaN
         initialized = true
         bitmap?.eraseColor(0)
     }
@@ -58,6 +61,7 @@ internal class WaterfallRenderer {
         rows: List<ByteArray>,
         binsAreDb: Boolean,
         offsetDb: Float,
+        contrast: Float,
         frames: Int,
         fullStartHz: Long,
         fullSpanHz: Long,
@@ -71,11 +75,12 @@ internal class WaterfallRenderer {
             reset()
             initialized = true
         }
-        val paletteChanged = binsAreDb != lastBinsAreDb || offsetDb != lastOffset
+        val paletteChanged = binsAreDb != lastBinsAreDb || offsetDb != lastOffset || contrast != lastContrast
         if (paletteChanged) {
-            for (i in 0..255) colors[i] = colorFor(i, binsAreDb, offsetDb)
+            for (i in 0..255) colors[i] = colorFor(i, binsAreDb, offsetDb, contrast)
             lastBinsAreDb = binsAreDb
             lastOffset = offsetDb
+            lastContrast = contrast
         }
         val sizeChanged = widthPx != width || heightPx != height
         val fullChanged = fullStartHz != lastFullStart || fullSpanHz != lastFullSpan
@@ -288,9 +293,10 @@ internal class WaterfallRenderer {
         return v[4]
     }
 
-    private fun colorFor(bin: Int, binsAreDb: Boolean, offsetDb: Float): Int {
-        val v = bin and 0xff
-        return if (binsAreDb) WaterfallPalette.colorForDb(WaterfallPalette.byteToDb(v) + offsetDb)
-        else WaterfallPalette.colorForMagnitude(v)
+    private fun colorFor(bin: Int, binsAreDb: Boolean, offsetDb: Float, contrast: Float): Int {
+        val v = ((bin and 0xff) / 255f * contrast).coerceIn(0f, 1f)
+        val scaled = (v * 255f).roundToInt()
+        return if (binsAreDb) WaterfallPalette.colorForDb(WaterfallPalette.byteToDb(scaled) + offsetDb)
+        else WaterfallPalette.colorForMagnitude(scaled)
     }
 }

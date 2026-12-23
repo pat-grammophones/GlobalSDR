@@ -1,0 +1,143 @@
+/*
+ * Copyright (c) 2026 paddy brock. All rights reserved.
+ */
+package com.globalsdr.ui.receiver
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import com.globalsdr.ui.theme.RadioAmber
+import com.globalsdr.ui.theme.RadioAmberHot
+import com.globalsdr.ui.theme.RadioPanelHigh
+import com.globalsdr.ui.theme.RadioTextDim
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.roundToLong
+import kotlin.math.sin
+
+/**
+ * A small rotary tuning control. Horizontal/vertical drag changes the tuned
+ * frequency in [stepHz] increments (0.1x in fine mode); the final value is
+ * sent by [onFinish] so the receiver is not flooded while the finger moves.
+ */
+@Composable
+fun TuningKnob(
+    frequency: Long,
+    stepHz: Long,
+    fineTuning: Boolean,
+    onTune: (Long) -> Unit,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentFrequency by rememberUpdatedState(frequency)
+    val currentStep by rememberUpdatedState(stepHz)
+    val currentFine by rememberUpdatedState(fineTuning)
+    val currentOnTune by rememberUpdatedState(onTune)
+    val currentOnFinish by rememberUpdatedState(onFinish)
+    var startFrequency by remember { mutableLongStateOf(frequency) }
+    var startX by remember { mutableFloatStateOf(0f) }
+    var startY by remember { mutableFloatStateOf(0f) }
+
+    Canvas(
+        modifier
+            .aspectRatio(1f)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    startFrequency = currentFrequency
+                    startX = down.position.x
+                    startY = down.position.y
+                    var finished = false
+                    while (!finished) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) {
+                            finished = true
+                            break
+                        }
+                        val change = pressed.first()
+                        val dx = change.position.x - startX
+                        val dy = -(change.position.y - startY)
+                        val delta = if (abs(dx) >= abs(dy)) dx else dy
+                        val steps = delta / 36f * (if (currentFine) 0.1f else 1f)
+                        val target = (startFrequency + steps * currentStep).roundToLong()
+                        if (target != currentFrequency) currentOnTune(target)
+                        if (delta != 0f) change.consume()
+                    }
+                    currentOnFinish()
+                }
+            },
+    ) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val radius = min(w, h) * 0.36f
+
+        // Tick ring: 270 degrees, major every sixth tick.
+        for (i in 0..36) {
+            val angle = (-135.0 + i * (270.0 / 36.0)).toFloat()
+            val major = i % 6 == 0
+            val r0 = radius * (if (major) 0.76f else 0.82f)
+            val r1 = radius * 0.9f
+            drawLine(
+                color = if (major) Color(0xCCE6F2) else Color(0x556677),
+                start = Offset(cx + cos(angle) * r0, cy + sin(angle) * r0),
+                end = Offset(cx + cos(angle) * r1, cy + sin(angle) * r1),
+                strokeWidth = if (major) 3f else 1.4f,
+            )
+        }
+
+        // Metallic knob body with a dark centre and a bright pointer.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF5B6775), Color(0xFF252C35), Color(0xFF090C10)),
+                center = Offset(cx - radius * 0.25f, cy - radius * 0.3f),
+                radius = radius * 1.3f,
+            ),
+            radius = radius * 0.78f,
+            center = Offset(cx, cy),
+        )
+        drawCircle(Color(0xFF0A0D11), radius = radius * 0.62f, center = Offset(cx, cy))
+        drawCircle(Color(0xFF1B222B), radius = radius * 0.56f, center = Offset(cx, cy))
+
+        val pointerAngle = (-120.0 + ((currentFrequency % 30_000_000L).toFloat() / 30_000_000f) * 270.0).toFloat()
+        val pointerEnd = Offset(
+            cx + cos(pointerAngle) * radius * 0.5f,
+            cy + sin(pointerAngle) * radius * 0.5f,
+        )
+        drawLine(
+            color = RadioAmberHot,
+            start = Offset(cx, cy),
+            end = pointerEnd,
+            strokeWidth = 6f,
+        )
+        drawCircle(Color(0xFFFFE2A0), radius = 7f, center = Offset(cx, cy))
+        drawCircle(Color(0xFF0A0D11), radius = 2.5f, center = Offset(cx, cy))
+        // Small base highlight for a glass/bezel feel.
+        drawCircle(
+            color = Color(0x33FFFFFF),
+            radius = radius * 0.8f,
+            center = Offset(cx, cy),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f),
+        )
+    }
+}

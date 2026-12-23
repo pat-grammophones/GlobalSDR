@@ -4,7 +4,9 @@
 package com.globalsdr.audio
 
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -13,6 +15,7 @@ import kotlin.math.sqrt
  * from [AudioControl] per chunk; all processing preserves the sample count.
  */
 class RadioProcessor {
+    private val notchFilter = NotchFilter(48_000f, 50f)
     private var gateGain = 1f
     private var nbGain = 1f
     private var previous = 0f
@@ -21,7 +24,7 @@ class RadioProcessor {
     fun process(chunk: ByteArray): ByteArray {
         if (chunk.size < 2) return chunk
         val gain = if (AudioControl.agc) 1f else AudioControl.gain
-        if (AudioControl.noiseReduction == 0 && !AudioControl.noiseBlanker && !AudioControl.agc && AudioControl.attenuation == 0 && gain == 1f) {
+        if (AudioControl.noiseReduction == 0 && !AudioControl.noiseBlanker && !AudioControl.agc && AudioControl.attenuation == 0 && !AudioControl.notch && gain == 1f) {
             return chunk
         }
         val n = chunk.size / 2
@@ -30,6 +33,7 @@ class RadioProcessor {
 
         if (AudioControl.noiseReduction > 0) reduceNoise(samples)
         if (AudioControl.noiseBlanker) blankNoise(samples)
+        if (AudioControl.notch) notchFilter.process(samples)
         if (AudioControl.agc) applyAgc(samples)
 
         val attenuation = 1f - AudioControl.attenuation / 100f
@@ -77,5 +81,39 @@ class RadioProcessor {
         val v = value.coerceIn(-32_768f, 32_767f).toInt()
         chunk[i * 2] = v.toByte()
         chunk[i * 2 + 1] = (v shr 8).toByte()
+    }
+}
+
+/**
+ * A 50 Hz notch (mains hum) using a constant-coefficient RBJ biquad. The audio
+ * pipeline resamples to 48 kHz before this runs, so the cutoff is stable.
+ */
+private class NotchFilter(
+    private val sampleRate: Float,
+    cutoffHz: Float,
+) {
+    private val pi = Math.PI.toFloat()
+    private val q = 8f
+    private val w0 = 2f * pi * cutoffHz / sampleRate
+    private val alpha = sin(w0) / (2f * q)
+    private val cosw0 = cos(w0)
+
+    private val b0 = ((1f + cosw0) / 2f) / (1f + alpha)
+    private val b1 = (-1f + cosw0) / (1f + alpha)
+    private val b2 = ((1f + cosw0) / 2f) / (1f + alpha)
+    private val a1 = (-2f * cosw0) / (1f + alpha)
+    private val a2 = (1f - alpha) / (1f + alpha)
+
+    private var z1 = 0f
+    private var z2 = 0f
+
+    fun process(samples: FloatArray) {
+        for (i in samples.indices) {
+            val x = samples[i]
+            val y = b0 * x + z1
+            z1 = b1 * x - a1 * y + z2
+            z2 = b2 * x - a2 * y
+            samples[i] = y
+        }
     }
 }

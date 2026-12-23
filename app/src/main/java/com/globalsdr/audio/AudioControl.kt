@@ -24,6 +24,7 @@ object AudioControl {
             field = value.coerceIn(0.5f, 2f)
         }
     @Volatile var agc: Boolean = false
+    @Volatile var notch: Boolean = false
 
     @Volatile var squelch: Int = -150
         set(value) {

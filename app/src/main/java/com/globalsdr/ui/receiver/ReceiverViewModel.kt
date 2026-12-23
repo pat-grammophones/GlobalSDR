@@ -4,6 +4,7 @@
 package com.globalsdr.ui.receiver
 
 import android.util.Log
+
 import java.util.Locale
 
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import com.globalsdr.data.frequency.FrequencyRepository
 import com.globalsdr.data.receiver.ReceiverRepository
 import com.globalsdr.data.protocol.SdrConnection
 import com.globalsdr.data.protocol.SdrConnectionException
+import com.globalsdr.data.protocol.WaterfallPalette
 import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.FilterBandwidth
@@ -32,6 +34,7 @@ import com.globalsdr.data.protocol.ConnectToReceiver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object SpectrumMapping {
@@ -127,6 +130,22 @@ internal object ZoomAnchor {
     }
 }
 
+/** A named band preset used by the BAND panel; the receiver must cover the centre. */
+data class BandPreset(
+    val id: String,
+    val label: String,
+    val centerHz: Long,
+    val spanHz: Long,
+)
+
+val BAND_PRESETS = listOf(
+    BandPreset("hf-7", "HF 7 MHz", 7_000_000L, 2_000_000L),
+    BandPreset("hf-14", "HF 14 MHz", 14_000_000L, 3_000_000L),
+    BandPreset("vhf-144", "VHF 144 MHz", 144_000_000L, 6_000_000L),
+    BandPreset("uhf-433", "UHF 433 MHz", 433_000_000L, 20_000_000L),
+    BandPreset("fm-98", "FM 98 MHz", 98_000_000L, 1_800_000L),
+)
+
 internal object WaterfallMapping {
     fun strongestBinIndex(row: ByteArray): Int {
         if (row.isEmpty()) return 0
@@ -170,6 +189,32 @@ class ReceiverViewModel(
         private set
     var mode by mutableStateOf(DemodMode.USB)
         private set
+
+    var vfoAFreq by mutableLongStateOf(frequency)
+        private set
+    var vfoAMode by mutableStateOf(mode)
+        private set
+    var vfoBFreq by mutableLongStateOf(frequency)
+        private set
+    var vfoBMode by mutableStateOf(mode)
+        private set
+    var activeVfo by mutableStateOf('A')
+        private set
+    var stepHz by mutableLongStateOf(100L)
+        private set
+    var waterfallSpeed by mutableStateOf(1f)
+        private set
+    var waterfallContrast by mutableStateOf(1f)
+        private set
+    var peakDb by mutableStateOf(-120f)
+        private set
+    var sMeter by mutableStateOf(0f)
+        private set
+    var notch by mutableStateOf(AudioControl.notch)
+        private set
+
+    /** Active VFO difference; useful as a split/monitoring readout. */
+    val splitHz: Long get() = abs(vfoAFreq - vfoBFreq)
 
     /** Active receiver filter bandwidth; symmetric around [frequency]. */
     var filterBandwidthHz by mutableStateOf(FilterBandwidth.defaultFor(mode))
@@ -218,6 +263,8 @@ class ReceiverViewModel(
     var waterfallFullSpanHz by mutableStateOf(0L)
         private set
     private var displayInitialized = false
+    private var waterfallRowCounter = 0
+    private var pendingBand: BandPreset? = null
 
     // The waterfall is displayed on a fixed 20 rows/s cadence. Servers often
     // send fewer rows (this one ~16/s), so missing rows are filled with blended
@@ -269,6 +316,13 @@ class ReceiverViewModel(
         }
         receiver.squelch?.let { applySquelch(it, userSet = true) }
         AudioControl.squelch = squelch
+        vfoAFreq = frequency
+        vfoAMode = mode
+        vfoBFreq = frequency
+        vfoBMode = mode
+        activeVfo = 'A'
+        waterfallRowCounter = 0
+        pendingBand = null
         viewModelScope.launch { repository.setLastReceiver(receiver.urlHash) }
         connectTo()
     }
@@ -371,6 +425,7 @@ class ReceiverViewModel(
                                     }
                                     frequency = saved.first
                                     mode = savedMode
+                                    syncActiveVfo()
                                     connection?.tune(saved.first, savedMode, filterBandwidthHz)
                                 }
                             }
@@ -378,7 +433,7 @@ class ReceiverViewModel(
                     }
                 }
             }
-            launch { conn.currentFrequency.collect { frequency = it } }
+            launch { conn.currentFrequency.collect { frequency = it; syncActiveVfo() } }
             launch { conn.demodMode.collect { newMode ->
                     if (newMode != mode) {
                         // The server changed mode: reset the manual filter.
@@ -392,9 +447,17 @@ class ReceiverViewModel(
                         applySquelch(default)
                         connection?.setSquelch(default)
                     }
+                    syncActiveVfo()
+                } }
+            launch {
+                conn.spectrumFrames.collect { frame ->
+                    spectrumFrame = frame
+                    val peak = frame.binsCentidB.maxOrNull() ?: return@collect
+                    val db = peak / 100f
+                    peakDb = db
+                    sMeter = if (db <= -119f) 0f else ((db + 120f) / 120f).coerceIn(0f, 1f)
                 }
             }
-            launch { conn.spectrumFrames.collect { frame -> spectrumFrame = frame } }
             launch {
                 conn.waterfallFrames.collect { frame ->
                     val row = frame.bins.copyOf()
@@ -403,24 +466,46 @@ class ReceiverViewModel(
                     val previousTime = lastWaterfallTime
                     lastWaterfallRow = row
                     lastWaterfallTime = now
-                    waterfallRows.add(0, row)
-                    waterfallTimes.add(0, now)
-                    if (previous != null) {
-                        waterfallAccMs += (now - previousTime).coerceAtLeast(0L)
-                        val slots = (waterfallAccMs / WATERFALL_INTERVAL_MS).toInt()
-                        waterfallAccMs -= slots * WATERFALL_INTERVAL_MS
-                        val blends = (slots - 1).coerceIn(0, 8)
-                        for (i in 1..blends) {
-                            val f = i.toFloat() / (blends + 1)
-                            waterfallRows.add(i, blendWaterfallRows(previous, row, f))
-                            waterfallTimes.add(i, previousTime + ((now - previousTime) * f).toLong())
+
+                    // Without a signed spectrum stream the newest waterfall row
+                    // still gives a usable signal-strength estimate.
+                    if (spectrumFrame == null) {
+                        val maxBin = (row.maxOrNull()?.toInt() ?: 0) and 0xff
+                        val db = if (frame.binsAreDb) WaterfallPalette.byteToDb(maxBin)
+                        else maxBin / 255f * -120f
+                        peakDb = db
+                        sMeter = ((db + 120f) / 120f).coerceIn(0f, 1f)
+                    }
+
+                    // Waterfall speed is a display cadence: slow settings drop
+                    // incoming rows instead of blending them into the scroll.
+                    val stride = when {
+                        waterfallSpeed <= 0.34f -> 4
+                        waterfallSpeed <= 0.67f -> 2
+                        else -> 1
+                    }
+                    val accept = stride == 1 || waterfallRowCounter++ % stride == 0
+                    if (accept) {
+                        waterfallRows.add(0, row)
+                        waterfallTimes.add(0, now)
+                        if (previous != null) {
+                            waterfallAccMs += (now - previousTime).coerceAtLeast(0L)
+                            val slots = (waterfallAccMs / WATERFALL_INTERVAL_MS).toInt()
+                            waterfallAccMs -= slots * WATERFALL_INTERVAL_MS
+                            val blends = (slots - 1).coerceIn(0, 8)
+                            for (i in 1..blends) {
+                                val f = i.toFloat() / (blends + 1)
+                                waterfallRows.add(i, blendWaterfallRows(previous, row, f))
+                                waterfallTimes.add(i, previousTime + ((now - previousTime) * f).toLong())
+                            }
+                        }
+                        waterfallVersion++
+                        while (waterfallRows.size > 1200) {
+                            waterfallRows.removeAt(waterfallRows.lastIndex)
+                            waterfallTimes.removeAt(waterfallTimes.lastIndex)
                         }
                     }
-                    waterfallVersion++
-                    while (waterfallRows.size > 1200) {
-                        waterfallRows.removeAt(waterfallRows.lastIndex)
-                        waterfallTimes.removeAt(waterfallTimes.lastIndex)
-                    }
+
                     val fullStart = frame.frequencyStartHz
                     val fullSpan = frame.frequencySpanHz
                     if (fullSpan > 0L) {
@@ -428,10 +513,17 @@ class ReceiverViewModel(
                         waterfallFullStartHz = fullStart
                         waterfallFullSpanHz = fullSpan
                         if (!displayInitialized || fullChanged) {
-                            // First frame for this receiver (or a new full band):
-                            // show the whole band, then keep the user's zoom/pan.
-                            centerHz = fullStart + fullSpan / 2
-                            spanHz = fullSpan
+                            val preset = pendingBand
+                            if (!displayInitialized && preset != null) {
+                                centerHz = preset.centerHz
+                                spanHz = preset.spanHz.coerceAtMost(fullSpan)
+                                pendingBand = null
+                            } else {
+                                // First frame for this receiver (or a new full band):
+                                // show the whole band, then keep the user's zoom/pan.
+                                centerHz = fullStart + fullSpan / 2
+                                spanHz = fullSpan
+                            }
                             displayInitialized = true
                         }
                     }
@@ -475,10 +567,131 @@ class ReceiverViewModel(
             bandwidthJob = null
             pendingBandwidthHz = null
         }
+        syncActiveVfo()
         val hash = receiver?.urlHash
         viewModelScope.launch {
             if (hash != null) repository.saveTuning(hash, newFrequency, newMode)
             connection?.tune(newFrequency, newMode, filterBandwidthHz)
+        }
+    }
+
+    fun switchVfo() {
+        val target = if (activeVfo == 'A') 'B' else 'A'
+        val targetFrequency = if (target == 'A') vfoAFreq else vfoBFreq
+        val targetMode = if (target == 'A') vfoAMode else vfoBMode
+        activeVfo = target
+        frequency = targetFrequency
+        mode = targetMode
+        viewModelScope.launch {
+            receiver?.urlHash?.let { repository.saveTuning(it, targetFrequency, targetMode) }
+            connection?.tune(targetFrequency, targetMode, filterBandwidthHz)
+        }
+    }
+
+    fun setStep(hz: Long) {
+        stepHz = hz.coerceIn(1L, 1_000_000L)
+    }
+
+    fun nudge(deltaHz: Long) {
+        val range = connection?.tunableRangeHz
+        val target = range?.let { (frequency + deltaHz).coerceIn(it.start, it.endInclusive) }
+            ?: (frequency + deltaHz)
+        tune(target, mode)
+    }
+
+    private var knobJob: Job? = null
+    private var pendingKnob: Long? = null
+    private var lastKnobTuneAt = 0L
+
+    /** Coalesced knob tuning; the final value is sent by [finishKnob]. */
+    fun tuneKnob(newFrequency: Long) {
+        frequency = newFrequency
+        syncActiveVfo()
+        val now = System.currentTimeMillis()
+        if (now - lastKnobTuneAt >= 50L) {
+            lastKnobTuneAt = now
+            pendingKnob = null
+            knobJob?.cancel()
+            knobJob = null
+            val target = newFrequency
+            knobJob = viewModelScope.launch { connection?.tune(target, mode, filterBandwidthHz) }
+        } else {
+            pendingKnob = newFrequency
+            knobJob?.cancel()
+            knobJob = viewModelScope.launch {
+                delay((50L - (now - lastKnobTuneAt)).coerceAtLeast(0L))
+                val target = pendingKnob ?: return@launch
+                pendingKnob = null
+                lastKnobTuneAt = System.currentTimeMillis()
+                connection?.tune(target, mode, filterBandwidthHz)
+            }
+        }
+    }
+
+    fun finishKnob() {
+        val target = pendingKnob ?: return
+        pendingKnob = null
+        knobJob?.cancel()
+        knobJob = null
+        lastKnobTuneAt = System.currentTimeMillis()
+        viewModelScope.launch {
+            connection?.tune(target, mode, filterBandwidthHz)
+            receiver?.urlHash?.let { repository.saveTuning(it, target, mode) }
+        }
+    }
+
+    fun updateWaterfallSpeed(speed: Float) {
+        waterfallSpeed = speed.coerceIn(0.25f, 2f)
+    }
+
+    fun updateWaterfallContrast(contrast: Float) {
+        waterfallContrast = contrast.coerceIn(0.5f, 2f)
+    }
+
+    fun changeNotch(enabled: Boolean) {
+        notch = enabled
+        AudioControl.notch = enabled
+    }
+
+    fun selectBand(preset: BandPreset) {
+        val error = rangeError(preset.centerHz)
+        if (error != null) {
+            frequencyMessage = error
+            return
+        }
+        frequencyMessage = null
+        if (!displayInitialized) pendingBand = preset
+        setView(preset.centerHz, preset.spanHz)
+        frequency = preset.centerHz
+        val hash = receiver?.urlHash
+        viewModelScope.launch {
+            hash?.let { repository.saveTuning(it, preset.centerHz, mode) }
+            connection?.tune(preset.centerHz, mode, filterBandwidthHz)
+        }
+        syncActiveVfo()
+    }
+
+    fun setView(center: Long, span: Long) {
+        val maxSpan = waterfallFullSpanHz
+        val safeSpan = if (maxSpan > 0L) span.coerceIn(ZoomSpan.MIN_HZ, maxSpan)
+        else span.coerceIn(ZoomSpan.MIN_HZ, ZoomSpan.MAX_HZ)
+        spanHz = safeSpan
+        centerHz = if (maxSpan > 0L) {
+            val minC = waterfallFullStartHz + safeSpan / 2
+            val maxC = waterfallFullStartHz + maxSpan - safeSpan / 2
+            center.coerceIn(minC, maxC)
+        } else {
+            center
+        }
+    }
+
+    private fun syncActiveVfo() {
+        if (activeVfo == 'A') {
+            vfoAFreq = frequency
+            vfoAMode = mode
+        } else {
+            vfoBFreq = frequency
+            vfoBMode = mode
         }
     }
 
