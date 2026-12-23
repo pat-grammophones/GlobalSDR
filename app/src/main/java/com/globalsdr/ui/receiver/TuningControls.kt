@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.FilterBandwidth
+import com.globalsdr.i18n.LocalStrings
+import com.globalsdr.i18n.StringKey
 
 @Composable
 fun TuningControls(
@@ -35,6 +37,7 @@ fun TuningControls(
     frequencyRange: FrequencyRange = FrequencyRange(1_000L, 3_000_000_000L),
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     Column(modifier.padding(12.dp)) {
         FrequencyInputField(
             frequencyHz = frequency,
@@ -47,11 +50,11 @@ fun TuningControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "BW: ${FilterBandwidth.format(bandwidthHz)}",
+                strings[StringKey.BandwidthAbbrev] + ": " + FilterBandwidth.format(bandwidthHz),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onResetBandwidth) { Text("Reset") }
+            TextButton(onClick = onResetBandwidth) { Text(strings[StringKey.Reset]) }
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -72,10 +75,10 @@ fun TuningControls(
             FilterChip(
                 selected = fineTuning,
                 onClick = { onFineTuningChange(!fineTuning) },
-                label = { Text(if (fineTuning) "Fine" else "Fine tuning") },
+                label = { Text(if (fineTuning) strings[StringKey.Fine] else strings[StringKey.FineTuning]) },
             )
-            OutlinedButton(onClick = onShowFrequencies) { Text("Frequencies") }
-            OutlinedButton(onClick = onAddFrequency) { Text("Add") }
+            OutlinedButton(onClick = onShowFrequencies) { Text(strings[StringKey.Frequencies]) }
+            OutlinedButton(onClick = onAddFrequency) { Text(strings[StringKey.Add]) }
         }
     }
 }

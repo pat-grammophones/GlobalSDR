@@ -162,6 +162,12 @@ internal object WaterfallMapping {
     }
 }
 
+sealed interface ReceiverError {
+    data class OutOfRange(val frequencyHz: Long, val minHz: Long, val maxHz: Long) : ReceiverError
+    data class Connect(val type: com.globalsdr.domain.model.FailureType, val alternatives: List<SdrReceiver>) : ReceiverError
+    data class Generic(val technical: String?, val attempts: Int? = null) : ReceiverError
+}
+
 class ReceiverViewModel(
     private val connect: ConnectToReceiver,
     private val playback: PlaybackEngine,
@@ -173,8 +179,8 @@ class ReceiverViewModel(
         private set
     var state by mutableStateOf(ConnectionState.DISCONNECTED)
         private set
-    var errorMessage by mutableStateOf<String?>(null)
-    var frequencyMessage by mutableStateOf<String?>(null)
+    var error by mutableStateOf<ReceiverError?>(null)
+    var frequencyError by mutableStateOf<ReceiverError.OutOfRange?>(null)
         private set
     var alternatives by mutableStateOf<List<SdrReceiver>>(emptyList())
         private set
@@ -290,8 +296,8 @@ class ReceiverViewModel(
         this.receiver = receiver
         targetHash = receiver.urlHash
         restoreDone = false
-        errorMessage = null
-        frequencyMessage = null
+        error = null
+        frequencyError = null
         // Drop the previous receiver's waterfall immediately; the new connection
         // starts filling fresh rows and the canvas clears its old bitmap.
         spectrumFrame = null
@@ -382,13 +388,15 @@ class ReceiverViewModel(
 
         isReconnecting = false
         lastError?.let { presentFailure(it) } ?: run {
-            errorMessage = "Unable to connect after 4 attempts"
+            error = ReceiverError.Generic("Unable to connect after 4 attempts", attempts = 4)
             state = ConnectionState.ERROR
         }
     }
 
     private fun presentFailure(e: SdrConnectionException) {
-        errorMessage = e.failure?.userMessage ?: "Unable to connect"
+        error = e.failure?.let {
+            ReceiverError.Connect(it.type, it.alternatives)
+        } ?: ReceiverError.Generic(e.message)
         alternatives = e.failure?.alternatives ?: emptyList()
         state = ConnectionState.ERROR
     }
@@ -413,11 +421,11 @@ class ReceiverViewModel(
                                     // Don't retune the receiver to a frequency it
                                     // cannot reach; stay on its actual tuning and
                                     // tell the user why.
-                                    frequencyMessage = err
+                                    frequencyError = err
                                     frequency = connection?.currentFrequency?.value ?: frequency
                                     mode = connection?.demodMode?.value ?: mode
                                 } else {
-                                    frequencyMessage = null
+                                    frequencyError = null
                                     val savedMode = saved.second
                                     if (savedMode != mode) {
                                         // Restoring a different mode resets the filter to its default.
@@ -534,29 +542,23 @@ class ReceiverViewModel(
         }
     }
 
-    private fun rangeError(frequencyHz: Long): String? {
+    private fun rangeError(frequencyHz: Long): ReceiverError.OutOfRange? {
         // Only the server-reported tunable range is authoritative. Before the
         // connection reports it, the current waterfall span is just the display
         // width and must not block a tune: the receiver can retune to it.
         val range = connection?.tunableRangeHz ?: return null
         if (frequencyHz < range.start || frequencyHz > range.endInclusive) {
-            return String.format(
-                Locale.ROOT,
-                "%.3f MHz is outside this receiver's range (%.3f-%.3f MHz)",
-                frequencyHz / 1_000_000.0,
-                range.start / 1_000_000.0,
-                range.endInclusive / 1_000_000.0,
-            )
+            return ReceiverError.OutOfRange(frequencyHz, range.start, range.endInclusive)
         }
         return null
     }
 
     fun tune(newFrequency: Long, newMode: DemodMode) {
         rangeError(newFrequency)?.let {
-            frequencyMessage = it
+            frequencyError = it
             return
         }
-        frequencyMessage = null
+        frequencyError = null
         val modeChanged = newMode != mode
         frequency = newFrequency
         mode = newMode
@@ -656,10 +658,10 @@ class ReceiverViewModel(
     fun selectBand(preset: BandPreset) {
         val error = rangeError(preset.centerHz)
         if (error != null) {
-            frequencyMessage = error
+            frequencyError = error
             return
         }
-        frequencyMessage = null
+        frequencyError = null
         if (!displayInitialized) pendingBand = preset
         setView(preset.centerHz, preset.spanHz)
         frequency = preset.centerHz
@@ -791,7 +793,7 @@ class ReceiverViewModel(
     }
 
     fun retry() {
-        errorMessage = null
+        error = null
         connectTo()
     }
 

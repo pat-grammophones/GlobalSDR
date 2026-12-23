@@ -32,12 +32,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.globalsdr.diagnostics.SystemDiagnostics
+import com.globalsdr.i18n.LocalStrings
+import com.globalsdr.i18n.StringKey
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiagnosticsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val strings = LocalStrings.current
     val snap by SystemDiagnostics.snapshot.collectAsState()
     var report by remember { mutableStateOf(SystemDiagnostics.report()) }
 
@@ -51,9 +54,9 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Diagnostiek") },
+                title = { Text(strings[StringKey.DiagnosticsTitle]) },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Terug") }
+                    TextButton(onClick = onBack) { Text(strings[StringKey.Back]) }
                 },
             )
         },
@@ -65,63 +68,63 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
-                Text("Detectie", modifier = Modifier.weight(1f))
+                Text(strings[StringKey.Detection], modifier = Modifier.weight(1f))
                 Switch(checked = snap.enabled, onCheckedChange = { checked ->
                     SystemDiagnostics.setEnabled(checked)
                     report = SystemDiagnostics.report()
                 })
             }
             Text(
-                "Frames: ${snap.framesAnalyzed}   spectrum: ${snap.spectrumFrames}   waterfall: ${snap.waterfallFrames}",
+                strings[StringKey.Frames].format(snap.framesAnalyzed, snap.spectrumFrames, snap.waterfallFrames),
                 modifier = Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                "Ongeldige pakketten: ${snap.invalidInputs}   render: ${snap.renderObserved}   afwijkingen: ${snap.renderMismatches}",
+                strings[StringKey.InvalidPackets].format(snap.invalidInputs, snap.renderObserved, snap.renderMismatches),
                 modifier = Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                "Episodes: gesloten ${snap.episodesClosed}, open ${snap.episodesOpen}",
+                strings[StringKey.Episodes].format(snap.episodesClosed, snap.episodesOpen),
                 modifier = Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall,
-                text = "Logbestand: ${SystemDiagnostics.logPath()} (${snap.logBytes} bytes)",
+                text = strings[StringKey.LogFile].format(SystemDiagnostics.logPath(), snap.logBytes),
             )
             Text(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall,
-                text = "Opnemen (debug-build): adb shell run-as com.globalsdr cat files/spectrum_diagnostics.log",
+                text = strings[StringKey.CaptureHint],
             )
             var exported by remember { mutableStateOf<String?>(null) }
             Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                TextButton(onClick = { SystemDiagnostics.share(context) }) { Text("Log delen") }
+                TextButton(onClick = { SystemDiagnostics.share(context) }) { Text(strings[StringKey.ShareLog]) }
                 TextButton(onClick = {
-                    val path = SystemDiagnostics.export(context)
-                    exported = path
-                    Toast.makeText(
-                        context,
-                        "Gekopieerd naar klembord en opgeslagen in $path",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }) { Text("Naar PC (eenmalig)") }
+                                    val path = SystemDiagnostics.export(context)
+                                    exported = path
+                                    Toast.makeText(
+                                        context,
+                                        strings[StringKey.CopiedToClipboard].format(path),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }) { Text(strings[StringKey.SendToPc]) }
                 TextButton(onClick = {
                     SystemDiagnostics.clear()
                     report = SystemDiagnostics.report()
-                }) { Text("Wissen") }
+                }) { Text(strings[StringKey.Clear]) }
             }
             exported?.let {
                 Text(
-                    "Eénmalig naar PC: adb exec-out run-as com.globalsdr cat $it > diagnose.txt",
+                    strings[StringKey.PcCommand].format(it),
                     modifier = Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             Text(
-                "Alleen meten: versterking, filterbandbreedte en beeld worden niet aangepast.",
+                strings[StringKey.ReadOnlyNote],
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall,
             )

@@ -44,9 +44,9 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
- * A small rotary tuning control. Horizontal/vertical drag changes the tuned
- * frequency in [stepHz] increments (0.1x in fine mode); the final value is
- * sent by [onFinish] so the receiver is not flooded while the finger moves.
+ * A rotary tuning control. Circular drag around the centre tunes the frequency;
+ * horizontal/vertical swipes are ignored. The pointer follows the frequency on a
+ * continuous 100-step/270-degree scale, so it never wraps or jumps.
  */
 @Composable
 fun TuningKnob(
@@ -64,7 +64,7 @@ fun TuningKnob(
 
     val effectiveStep = if (fineTuning) stepHz / 10 else stepHz
     val pointerSpan = (effectiveStep * 100L).coerceAtLeast(1L)
-    val targetAngle = (-120.0 + ((frequency % pointerSpan).toFloat() / pointerSpan.toFloat()) * 270.0).toFloat()
+    val targetAngle = (-120.0 + frequency.toDouble() / pointerSpan.toDouble() * 270.0).toFloat()
     val animatedAngle = remember { Animatable(targetAngle) }
     LaunchedEffect(targetAngle) {
         animatedAngle.animateTo(targetAngle, tween(durationMillis = 90))

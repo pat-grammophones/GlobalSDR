@@ -3,6 +3,8 @@
  */
 package com.globalsdr.audio
 
+import com.globalsdr.i18n.AppLanguage
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -28,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.media3.session.MediaSessionService
 import com.globalsdr.ServiceLocator
+import com.globalsdr.i18n.StringKey
 
 class SdrAudioService : MediaSessionService() {
     private val playback get() = ServiceLocator.playbackEngine
@@ -194,14 +197,14 @@ class SdrAudioService : MediaSessionService() {
     }
 
     private fun buildNotification(connection: com.globalsdr.data.protocol.SdrConnection): Notification {
+        val strings = AppLanguage.strings(this)
         val freq = connection.currentFrequency.value
         val mode = connection.demodMode.value.name
-        val text = buildString {
-            append(connection.receiver.displayLocation)
-            append(" · ")
-            append(freq / 1_000_000.0).append(" MHz ")
-            append(mode)
-        }
+        val text = strings[StringKey.NotificationText].format(
+            connection.receiver.displayLocation,
+            freq / 1_000_000.0,
+            mode,
+        )
         val pauseIntent = Intent(this, SdrAudioService::class.java).setAction(ACTION_PAUSE)
         val stopIntent = Intent(this, SdrAudioService::class.java).setAction(ACTION_STOP)
         val openIntent = packageManager.getLaunchIntentForPackage(packageName)
@@ -218,14 +221,14 @@ class SdrAudioService : MediaSessionService() {
             })
             .addAction(
                 0,
-                if (playing) "Pause" else "Play",
+                if (playing) strings[StringKey.ActionPause] else strings[StringKey.ActionPlay],
                 android.app.PendingIntent.getActivity(
                     this, 1, pauseIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
             .addAction(
                 0,
-                "Stop",
+                strings[StringKey.ActionStop],
                 android.app.PendingIntent.getActivity(
                     this, 2, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
@@ -237,7 +240,7 @@ class SdrAudioService : MediaSessionService() {
         // minSdk is 26 (Android 8), so notification channels always exist.
         val manager = getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "SDR audio", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL_ID, AppLanguage.strings(this)[StringKey.NotificationChannel], NotificationManager.IMPORTANCE_LOW),
         )
     }
 

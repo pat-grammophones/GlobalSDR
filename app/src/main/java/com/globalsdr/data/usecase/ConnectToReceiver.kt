@@ -59,6 +59,6 @@ open class ConnectToReceiver(
             message = lastError?.message ?: "Unable to connect",
             alternatives = alternatives,
         )
-        throw SdrConnectionException(failure.userMessage, failure)
+        throw SdrConnectionException("Connection failed", failure)
     }
 }

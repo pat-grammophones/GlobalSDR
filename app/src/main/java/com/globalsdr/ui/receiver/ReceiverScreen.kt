@@ -95,6 +95,8 @@ import com.globalsdr.ui.theme.RadioBorderBright
 import com.globalsdr.ui.theme.RadioRed
 import com.globalsdr.ui.theme.SectionHeader
 import com.globalsdr.ui.theme.DigitalText
+import com.globalsdr.i18n.LocalStrings
+import com.globalsdr.i18n.StringKey
 
 private enum class RadioTab(val label: String) {
     DIAL("DIAL"),
@@ -140,6 +142,7 @@ fun ReceiverScreen(
     val sheetState = rememberModalBottomSheetState()
     val compact = LocalConfiguration.current.screenWidthDp < 840
     val isWeb = receiver.protocol == com.globalsdr.domain.model.SdrProtocol.WEBSDR
+    val strings = LocalStrings.current
 
     Scaffold(
         topBar = {
@@ -169,7 +172,7 @@ fun ReceiverScreen(
                 Column(Modifier.fillMaxSize()) {
                     WebPane(receiver.url, Modifier.weight(1f))
                     Text(
-                        "Web view mode: use the receiver's own controls. Native audio controls are not available for this protocol.",
+                        strings[StringKey.WebViewMode],
                         modifier = Modifier.padding(12.dp),
                         color = RadioTextDim,
                         style = MaterialTheme.typography.bodySmall,
@@ -223,9 +226,9 @@ fun ReceiverScreen(
                                 Modifier.fillMaxWidth().padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("WEB RECEIVER", color = RadioAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Text(strings[StringKey.WebReceiver], color = RadioAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                                 Spacer(Modifier.weight(1f))
-                                TextButton(onClick = { showWebDialog = false }) { Text("CLOSE") }
+                                TextButton(onClick = { showWebDialog = false }) { Text(strings[StringKey.Close]) }
                             }
                             WebPane(receiver.url, Modifier.weight(1f))
                         }
@@ -294,7 +297,7 @@ fun ReceiverScreen(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SectionHeader(title = "FUNCTIONS", subtitle = "VFO, split and receiver bandwidth", accent = RadioBlue)
+                SectionHeader(title = strings[StringKey.Functions], subtitle = strings[StringKey.SectionVfo], accent = RadioBlue)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("VFO A", color = RadioTextDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Text(formatMHz(viewModel.vfoAFreq), color = RadioText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -306,24 +309,24 @@ fun ReceiverScreen(
                     Text("  ${viewModel.vfoBMode.name}", color = RadioBlue, fontSize = 12.sp)
                 }
                 Text(
-                    if (viewModel.splitHz > 0) "SPLIT ${formatHz(viewModel.splitHz)}" else "SPLIT —",
+                    if (viewModel.splitHz > 0) strings[StringKey.Split].format(formatHz(viewModel.splitHz)) else strings[StringKey.SplitNone],
                     color = if (viewModel.splitHz > 0) RadioAmber else RadioTextDim,
                     fontSize = 12.sp,
                 )
-                TextButton(onClick = viewModel::switchVfo) { Text("SWITCH VFO") }
+                TextButton(onClick = viewModel::switchVfo) { Text(strings[StringKey.SwitchVfo]) }
 
-                Text("Bandwidth", color = RadioTextDim, fontSize = 11.sp)
+                Text(strings[StringKey.Bandwidth], color = RadioTextDim, fontSize = 11.sp)
                 SliderRow(
-                    "Filter width",
+                    strings[StringKey.FilterWidth],
                     FilterBandwidth.format(viewModel.filterBandwidthHz),
                     viewModel.filterBandwidthHz.toFloat(),
                     FilterBandwidth.MIN_HZ.toFloat()..FilterBandwidth.MAX_HZ.toFloat(),
                 ) { viewModel.setFilterBandwidth(it.toInt()) }
-                TextButton(onClick = viewModel::resetFilterBandwidth) { Text("RESET FILTER") }
+                TextButton(onClick = viewModel::resetFilterBandwidth) { Text(strings[StringKey.ResetFilter]) }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { showFrequencies = true }) { Text("FREQUENCY DATABASE") }
-                    TextButton(onClick = { showAdd = true }) { Text("ADD FREQUENCY") }
+                    TextButton(onClick = { showFrequencies = true }) { Text(strings[StringKey.FrequencyDatabase]) }
+                    TextButton(onClick = { showAdd = true }) { Text(strings[StringKey.AddFrequency]) }
                 }
             }
         }
@@ -351,17 +354,17 @@ fun ReceiverScreen(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SectionHeader(title = "SCOPE", subtitle = "Waterfall speed, contrast and gain", accent = RadioAmber)
+                SectionHeader(title = strings[StringKey.Scope], subtitle = strings[StringKey.WaterfallSection], accent = RadioAmber)
                 WaterfallControls(viewModel, Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { viewModel.zoom(1.6f, viewModel.frequency) }) { Text("ZOOM IN") }
-                    TextButton(onClick = { viewModel.zoom(0.62f, viewModel.frequency) }) { Text("ZOOM OUT") }
+                    TextButton(onClick = { viewModel.zoom(1.6f, viewModel.frequency) }) { Text(strings[StringKey.ZoomIn]) }
+                    TextButton(onClick = { viewModel.zoom(0.62f, viewModel.frequency) }) { Text(strings[StringKey.ZoomOut]) }
                 }
                 TextButton(onClick = {
                     viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
-                }) { Text("CENTER STRONGEST") }
+                }) { Text(strings[StringKey.CenterStrongest]) }
                 Text(
-                    "Drag the waterfall to pan, pinch to zoom, tap a frequency to tune, and drag the marker or bandwidth edges to adjust.",
+                    strings[StringKey.WaterfallHint],
                     color = RadioTextDim,
                     fontSize = 11.sp,
                 )
@@ -491,24 +494,28 @@ private fun RadioBody(
     onScope: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     Column(modifier.fillMaxSize()) {
         FrequencyHeader(viewModel = viewModel, receiver = receiver, compact = compact)
 
         if (viewModel.isReconnecting) {
             ReconnectingBanner(attempts = viewModel.reconnectAttempt)
         }
-        viewModel.frequencyMessage?.let { message ->
+        viewModel.frequencyError?.let { err ->
             Text(
-                text = message,
+                text = strings[StringKey.OutOfRange].format(
+                    err.frequencyHz / 1_000_000.0,
+                    err.minHz / 1_000_000.0,
+                    err.maxHz / 1_000_000.0,
+                ),
                 color = RadioRed,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }
-        viewModel.errorMessage?.let { message ->
+        viewModel.error?.let { error ->
             ErrorCard(
-                message = message,
-                alternatives = viewModel.alternatives,
+                error = error,
                 onRetry = viewModel::retry,
                 onSelect = { alt -> viewModel.open(alt) },
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -581,6 +588,7 @@ private fun FrequencyHeader(
     receiver: SdrReceiver,
     compact: Boolean,
 ) {
+    val strings = LocalStrings.current
     val activeA = viewModel.activeVfo == 'A'
     Column(
         modifier = Modifier
@@ -622,7 +630,7 @@ private fun FrequencyHeader(
                         fontSize = if (compact) 22.sp else 30.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text("VFO", color = RadioTextDim, fontSize = 7.sp, letterSpacing = 1.sp)
+                    Text(strings[StringKey.Vfo], color = RadioTextDim, fontSize = 7.sp, letterSpacing = 1.sp)
                 }
             }
 
@@ -652,9 +660,9 @@ private fun FrequencyHeader(
                     Text(viewModel.mode.name, color = RadioBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text("·", color = RadioFaint)
                     Text(receiver.band?.name ?: "—", color = RadioTextDim, fontSize = 10.sp)
-                    Text("· BW ${FilterBandwidth.format(viewModel.filterBandwidthHz)}", color = RadioTextDim, fontSize = 10.sp)
+                    Text("· " + strings[StringKey.BandwidthAbbrev] + " " + FilterBandwidth.format(viewModel.filterBandwidthHz), color = RadioTextDim, fontSize = 10.sp)
                     if (viewModel.splitHz > 0) {
-                        Text("· SPLIT ${formatHz(viewModel.splitHz)}", color = RadioAmber, fontSize = 10.sp)
+                        Text("· " + strings[StringKey.Split].format(formatHz(viewModel.splitHz)), color = RadioAmber, fontSize = 10.sp)
                     }
                 }
             }
@@ -673,22 +681,22 @@ private fun FrequencyHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                "A ${formatMHz(viewModel.vfoAFreq)} ${viewModel.vfoAMode.name}",
+                strings[StringKey.AVfo].format(formatMHz(viewModel.vfoAFreq), viewModel.vfoAMode.name),
                 color = if (activeA) RadioText else RadioTextDim,
                 fontSize = 10.sp,
             )
             Text(
-                "B ${formatMHz(viewModel.vfoBFreq)} ${viewModel.vfoBMode.name}",
+                strings[StringKey.BVfo].format(formatMHz(viewModel.vfoBFreq), viewModel.vfoBMode.name),
                 color = if (activeA) RadioTextDim else RadioText,
                 fontSize = 10.sp,
             )
             Spacer(Modifier.weight(1f))
             Text(
-                if (viewModel.splitHz > 0) "SPLIT ${formatHz(viewModel.splitHz)}" else "SPLIT —",
+                if (viewModel.splitHz > 0) strings[StringKey.Split].format(formatHz(viewModel.splitHz)) else strings[StringKey.SplitNone],
                 color = if (viewModel.splitHz > 0) RadioAmber else RadioFaint,
                 fontSize = 10.sp,
             )
-            Text("STEP ${viewModel.stepHz} Hz", color = RadioTextDim, fontSize = 10.sp)
+            Text(strings[StringKey.StepLabel].format(viewModel.stepHz), color = RadioTextDim, fontSize = 10.sp)
         }
     }
 }
@@ -775,9 +783,10 @@ private fun DialPanel(
             frequencyRangeFor(receiver.band)
         }
     }
+    val strings = LocalStrings.current
 
     Column(modifier.fillMaxWidth()) {
-        SectionHeader(title = "TUNE", subtitle = "Rotary, step or numeric entry", accent = RadioAmber)
+        SectionHeader(title = strings[StringKey.TuneTitle], subtitle = strings[StringKey.TuneSubtitle], accent = RadioAmber)
         Spacer(Modifier.height(10.dp))
         TuningKnob(
             frequency = viewModel.frequency,
@@ -792,12 +801,12 @@ private fun DialPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PhysicalButton(
-                text = "TUNE −",
+                text = strings[StringKey.TuneMinus],
                 onClick = { viewModel.nudge(-(if (fineTuning) viewModel.stepHz / 10 else viewModel.stepHz)) },
                 modifier = Modifier.weight(1f),
             )
             PhysicalButton(
-                text = "TUNE +",
+                text = strings[StringKey.TunePlus],
                 onClick = { viewModel.nudge(if (fineTuning) viewModel.stepHz / 10 else viewModel.stepHz) },
                 modifier = Modifier.weight(1f),
             )
@@ -820,18 +829,18 @@ private fun DialPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "STEP ${viewModel.stepHz} Hz",
+                strings[StringKey.StepLabel].format(viewModel.stepHz),
                 color = RadioTextDim,
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { onFineTuningChange(!fineTuning) }) {
-                Text(if (fineTuning) "FINE ON" else "FINE OFF")
+                Text(if (fineTuning) strings[StringKey.FineOn] else strings[StringKey.FineOff])
             }
         }
 
         Text(
-            "FREQUENCY",
+            strings[StringKey.FrequencyHeading],
             color = RadioTextDim,
             fontSize = 9.sp,
             letterSpacing = 1.sp,
@@ -849,16 +858,16 @@ private fun DialPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "BW ${FilterBandwidth.format(viewModel.filterBandwidthHz)}",
+                strings[StringKey.BandwidthAbbrev] + " " + FilterBandwidth.format(viewModel.filterBandwidthHz),
                 color = RadioTextDim,
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = viewModel::resetFilterBandwidth) { Text("Reset") }
+            TextButton(onClick = viewModel::resetFilterBandwidth) { Text(strings[StringKey.Reset]) }
         }
 
         Text(
-            "MODE",
+            strings[StringKey.ModeLabel],
             color = RadioTextDim,
             fontSize = 9.sp,
             letterSpacing = 1.sp,
@@ -887,9 +896,9 @@ private fun DialPanel(
             Modifier.fillMaxWidth().padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            PhysicalButton("BAND", onClick = onBand, modifier = Modifier.weight(1f))
-            PhysicalButton("FREQ DB", onClick = onFrequencies, modifier = Modifier.weight(1f))
-            PhysicalButton("ADD", onClick = onAddFrequency, modifier = Modifier.weight(1f))
+            PhysicalButton(strings[StringKey.BandLabel], onClick = onBand, modifier = Modifier.weight(1f))
+            PhysicalButton(strings[StringKey.FreqDb], onClick = onFrequencies, modifier = Modifier.weight(1f))
+            PhysicalButton(strings[StringKey.Add], onClick = onAddFrequency, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -899,20 +908,21 @@ private fun LevelPanel(
     viewModel: ReceiverViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     Column(modifier.fillMaxWidth()) {
-        SectionHeader(title = "LEVELS", subtitle = "Audio, RF gain and display", accent = RadioGreen)
+        SectionHeader(title = strings[StringKey.Levels], subtitle = strings[StringKey.AudioSection], accent = RadioGreen)
         Spacer(Modifier.height(10.dp))
         LevelControls(viewModel, Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("PEAK", color = RadioTextDim, fontSize = 9.sp, letterSpacing = 1.sp)
-                Text("%.0f dB".format(viewModel.peakDb), color = RadioText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(strings[StringKey.PeakHeading], color = RadioTextDim, fontSize = 9.sp, letterSpacing = 1.sp)
+                Text(strings[StringKey.PeakDbValue].format(viewModel.peakDb), color = RadioText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("STATUS", color = RadioTextDim, fontSize = 9.sp, letterSpacing = 1.sp)
+                Text(strings[StringKey.Status], color = RadioTextDim, fontSize = 9.sp, letterSpacing = 1.sp)
                 Text(
-                    text = if (viewModel.state == ConnectionState.STREAMING) "ONLINE" else "OFFLINE",
+                    text = if (viewModel.state == ConnectionState.STREAMING) strings[StringKey.ConnectionOnline] else strings[StringKey.ConnectionOffline],
                     color = if (viewModel.state == ConnectionState.STREAMING) RadioGreen else RadioRed,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -920,7 +930,7 @@ private fun LevelPanel(
             }
         }
         Text(
-            "RX ONLY · NO TRANSMIT",
+            strings[StringKey.RxOnly],
             color = RadioGreen,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
@@ -935,19 +945,20 @@ private fun LevelControls(
     viewModel: ReceiverViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     val twoColumn = LocalConfiguration.current.screenWidthDp >= 840
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (twoColumn) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SliderRow(
-                    label = "Volume",
+                    label = strings[StringKey.Volume],
                     display = "${(viewModel.volume * 100).roundToInt()}%",
                     value = viewModel.volume,
                     range = 0f..1f,
                     modifier = Modifier.weight(1f),
                 ) { viewModel.changeVolume(it) }
                 SliderRow(
-                    label = "Squelch",
+                    label = strings[StringKey.Squelch],
                     display = "${viewModel.squelch} dB",
                     value = viewModel.squelch.toFloat(),
                     range = -150f..0f,
@@ -956,14 +967,14 @@ private fun LevelControls(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SliderRow(
-                    label = "Noise red.",
+                    label = strings[StringKey.NoiseReductionShort],
                     display = "${viewModel.noiseReduction}%",
                     value = viewModel.noiseReduction / 100f,
                     range = 0f..1f,
                     modifier = Modifier.weight(1f),
                 ) { viewModel.changeNoiseReduction((it * 100).roundToInt()) }
                 SliderRow(
-                    label = "Atten.",
+                    label = strings[StringKey.AttenuationShort],
                     display = "${viewModel.attenuation}%",
                     value = viewModel.attenuation / 100f,
                     range = 0f..1f,
@@ -972,40 +983,40 @@ private fun LevelControls(
             }
         } else {
             SliderRow(
-                label = "Volume",
+                label = strings[StringKey.Volume],
                 display = "${(viewModel.volume * 100).roundToInt()}%",
                 value = viewModel.volume,
                 range = 0f..1f,
             ) { viewModel.changeVolume(it) }
             SliderRow(
-                label = "Squelch",
+                label = strings[StringKey.Squelch],
                 display = "${viewModel.squelch} dB",
                 value = viewModel.squelch.toFloat(),
                 range = -150f..0f,
             ) { viewModel.changeSquelch(it.toInt()) }
             SliderRow(
-                label = "Noise reduction",
+                label = strings[StringKey.NoiseReduction],
                 display = "${viewModel.noiseReduction}%",
                 value = viewModel.noiseReduction / 100f,
                 range = 0f..1f,
             ) { viewModel.changeNoiseReduction((it * 100).roundToInt()) }
             SliderRow(
-                label = "Attenuation (audio filter)",
+                label = strings[StringKey.AttenuationAudio],
                 display = "${viewModel.attenuation}%",
                 value = viewModel.attenuation / 100f,
                 range = 0f..1f,
             ) { viewModel.changeAttenuation((it * 100).roundToInt()) }
         }
-        ToggleRow("Noise blanker", viewModel.noiseBlanker) { viewModel.changeNoiseBlanker(it) }
+        ToggleRow(strings[StringKey.NoiseBlanker], viewModel.noiseBlanker) { viewModel.changeNoiseBlanker(it) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL) "Manual gain" else "AGC auto",
+                text = if (viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL) strings[StringKey.ManualGain] else strings[StringKey.AgcAuto],
                 color = RadioText,
                 fontSize = 12.sp,
                 modifier = Modifier.weight(1f),
             )
             PhysicalButton(
-                text = if (viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL) "AUTO" else "MANUAL",
+                text = if (viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL) strings[StringKey.Auto] else strings[StringKey.Manual],
                 onClick = {
                     viewModel.changeGainMode(
                         if (viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL) {
@@ -1020,7 +1031,7 @@ private fun LevelControls(
         if (twoColumn) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SliderRow(
-                    label = "RF gain",
+                    label = strings[StringKey.RfGain],
                     display = "${(viewModel.gain * 100).roundToInt()}%",
                     value = viewModel.gain,
                     range = 0.5f..2f,
@@ -1028,8 +1039,8 @@ private fun LevelControls(
                     modifier = Modifier.weight(1f),
                 ) { viewModel.changeGain(it) }
                 SliderRow(
-                    label = "Waterfall gain",
-                    display = "${viewModel.displayOffsetDb.roundToInt()} dB",
+                    label = strings[StringKey.WaterfallGain],
+                    display = strings[StringKey.Db].format(viewModel.displayOffsetDb.roundToInt()),
                     value = viewModel.displayOffsetDb,
                     range = -24f..24f,
                     modifier = Modifier.weight(1f),
@@ -1037,20 +1048,20 @@ private fun LevelControls(
             }
         } else {
             SliderRow(
-                label = "RF gain",
+                label = strings[StringKey.RfGain],
                 display = "${(viewModel.gain * 100).roundToInt()}%",
                 value = viewModel.gain,
                 range = 0.5f..2f,
                 enabled = viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL,
             ) { viewModel.changeGain(it) }
             SliderRow(
-                label = "Waterfall gain",
-                display = "${viewModel.displayOffsetDb.roundToInt()} dB",
+                label = strings[StringKey.WaterfallGain],
+                display = strings[StringKey.Db].format(viewModel.displayOffsetDb.roundToInt()),
                 value = viewModel.displayOffsetDb,
                 range = -24f..24f,
             ) { viewModel.changeDisplayOffset(it) }
         }
-        ToggleRow("Notch 50 Hz", viewModel.notch) { viewModel.changeNotch(it) }
+        ToggleRow(strings[StringKey.Notch], viewModel.notch) { viewModel.changeNotch(it) }
     }
 }
 
@@ -1097,6 +1108,7 @@ private fun ScopeColumn(
     fineTuning: Boolean,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
+    val strings = LocalStrings.current
     val density = LocalDensity.current
     var totalHeightPx by remember { mutableStateOf(0) }
     var headerHeightPx by remember { mutableStateOf(0) }
@@ -1131,13 +1143,13 @@ private fun ScopeColumn(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("SCOPE", color = RadioAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-            Text("SPECTRUM / WATERFALL", color = RadioTextDim, fontSize = 9.sp)
+            Text(strings[StringKey.Scope], color = RadioAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Text(strings[StringKey.SpectrumWaterfall], color = RadioTextDim, fontSize = 9.sp)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                 MiniButton("+") { viewModel.zoom(1.6f, viewModel.frequency) }
                 MiniButton("−") { viewModel.zoom(0.62f, viewModel.frequency) }
                 TextButton(onClick = { viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) } }) {
-                    Text("STRONGEST", color = RadioBlue, fontSize = 10.sp)
+                    Text(strings[StringKey.CenterStrongest], color = RadioBlue, fontSize = 10.sp)
                 }
             }
         }
@@ -1225,18 +1237,19 @@ private fun CompactTuningRow(
     onFineTuningChange: (Boolean) -> Unit,
     onDial: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "STEP ${viewModel.stepHz} Hz",
+                        strings[StringKey.StepLabel].format(viewModel.stepHz),
                         color = RadioTextDim,
                         fontSize = 11.sp,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { onFineTuningChange(!fineTuning) }) {
-                        Text(if (fineTuning) "FINE" else "COARSE")
+                        Text(if (fineTuning) strings[StringKey.Fine] else strings[StringKey.Coarse])
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1250,7 +1263,7 @@ private fun CompactTuningRow(
                         onClick = { viewModel.nudge(if (fineTuning) viewModel.stepHz / 10 else viewModel.stepHz) },
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onDial) { Text("DIAL", color = RadioBlue) }
+                    TextButton(onClick = onDial) { Text(strings[StringKey.Dial], color = RadioBlue) }
                 }
             }
             TuningKnob(
@@ -1263,7 +1276,7 @@ private fun CompactTuningRow(
             )
         }
         Text(
-            "Drag the knob or the waterfall; tap a frequency to tune. DIAL opens the full panel.",
+            strings[StringKey.KnobHint],
             color = RadioTextDim,
             fontSize = 9.sp,
             modifier = Modifier.padding(top = 2.dp),
@@ -1276,6 +1289,7 @@ private fun WaterfallControls(
     viewModel: ReceiverViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     val twoColumn = LocalConfiguration.current.screenWidthDp >= 840
     Column(
         modifier = modifier
@@ -1287,18 +1301,18 @@ private fun WaterfallControls(
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        SectionHeader(title = "WATERFALL", subtitle = "Speed, contrast and gain", accent = RadioBlue)
+        SectionHeader(title = strings[StringKey.WaterfallTitle], subtitle = strings[StringKey.WaterfallSpeedSection], accent = RadioBlue)
         if (twoColumn) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SliderRow(
-                    label = "Speed",
+                    label = strings[StringKey.Speed],
                     display = "%.2f×".format(viewModel.waterfallSpeed),
                     value = viewModel.waterfallSpeed,
                     range = 0.25f..2f,
                     modifier = Modifier.weight(1f),
                 ) { viewModel.updateWaterfallSpeed(it) }
                 SliderRow(
-                    label = "Contrast",
+                    label = strings[StringKey.Contrast],
                     display = "%.2f×".format(viewModel.waterfallContrast),
                     value = viewModel.waterfallContrast,
                     range = 0.5f..2f,
@@ -1306,27 +1320,27 @@ private fun WaterfallControls(
                 ) { viewModel.updateWaterfallContrast(it) }
             }
             SliderRow(
-                label = "Gain",
-                display = "${viewModel.displayOffsetDb.roundToInt()} dB",
+                label = strings[StringKey.Gain],
+                display = strings[StringKey.Db].format(viewModel.displayOffsetDb.roundToInt()),
                 value = viewModel.displayOffsetDb,
                 range = -24f..24f,
             ) { viewModel.changeDisplayOffset(it) }
         } else {
             SliderRow(
-                label = "Speed",
+                label = strings[StringKey.Speed],
                 display = "%.2f×".format(viewModel.waterfallSpeed),
                 value = viewModel.waterfallSpeed,
                 range = 0.25f..2f,
             ) { viewModel.updateWaterfallSpeed(it) }
             SliderRow(
-                label = "Contrast",
+                label = strings[StringKey.Contrast],
                 display = "%.2f×".format(viewModel.waterfallContrast),
                 value = viewModel.waterfallContrast,
                 range = 0.5f..2f,
             ) { viewModel.updateWaterfallContrast(it) }
             SliderRow(
-                label = "Gain",
-                display = "${viewModel.displayOffsetDb.roundToInt()} dB",
+                label = strings[StringKey.Gain],
+                display = strings[StringKey.Db].format(viewModel.displayOffsetDb.roundToInt()),
                 value = viewModel.displayOffsetDb,
                 range = -24f..24f,
             ) { viewModel.changeDisplayOffset(it) }
@@ -1340,18 +1354,19 @@ private fun BandSheet(
     onPick: (BandPreset) -> Unit,
     onClose: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("BAND", color = RadioAmber, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Text(strings[StringKey.BandLabel], color = RadioAmber, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("CLOSE") }
+            TextButton(onClick = onClose) { Text(strings[StringKey.Close]) }
         }
         Text(
-            "Select a band preset. The receiver must cover the centre; the waterfall range follows the preset.",
+            strings[StringKey.PresetHint],
             color = RadioTextDim,
             fontSize = 12.sp,
         )
-        Text("Receiver band: ${receiver.band?.name ?: "unknown"}", color = RadioTextDim, fontSize = 11.sp)
+        Text(strings[StringKey.ReceiverBand].format(receiver.band?.name ?: "unknown"), color = RadioTextDim, fontSize = 11.sp)
         BAND_PRESETS.forEach { preset ->
             Row(
                 modifier = Modifier
@@ -1366,12 +1381,12 @@ private fun BandSheet(
                 Column(Modifier.weight(1f)) {
                     Text(preset.label, color = RadioText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "${formatMHz(preset.centerHz)} MHz · span ${formatMHz(preset.spanHz)} MHz",
+                        strings[StringKey.PresetDetail].format(formatMHz(preset.centerHz), formatMHz(preset.spanHz)),
                         color = RadioTextDim,
                         fontSize = 11.sp,
                     )
                 }
-                Text("USE", color = RadioBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(strings[StringKey.Use], color = RadioBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1383,10 +1398,11 @@ private fun FrequencySheet(
     onPick: (com.globalsdr.data.frequency.FrequencyEntry) -> Unit,
     onAdd: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Frequency database", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = onAdd) { Text("Add") }
+            Text(strings[StringKey.FrequencyDatabaseTitle], style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = onAdd) { Text(strings[StringKey.Add]) }
         }
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth()) {
             items(entries, key = { it.freq to it.mode.name }) { entry ->
@@ -1401,7 +1417,7 @@ private fun FrequencySheet(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    TextButton(onClick = { onPick(entry) }) { Text("Tune") }
+                    TextButton(onClick = { onPick(entry) }) { Text(strings[StringKey.TuneAction]) }
                 }
             }
         }
@@ -1413,23 +1429,24 @@ private fun AddFrequencyDialog(
     onDismiss: () -> Unit,
     onAdd: (Long, String, DemodMode) -> Unit,
 ) {
+    val strings = LocalStrings.current
     var freqText by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(DemodMode.USB) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add frequency") },
+        title = { Text(strings[StringKey.AddFrequencyDialog]) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.OutlinedTextField(
                     value = freqText,
                     onValueChange = { freqText = it },
-                    label = { Text("Frequency Hz") },
+                    label = { Text(strings[StringKey.FrequencyHz]) },
                 )
                 androidx.compose.material3.OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text("Label") },
+                    label = { Text(strings[StringKey.LabelField]) },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DemodMode.entries.filter {
@@ -1445,10 +1462,10 @@ private fun AddFrequencyDialog(
         confirmButton = {
             TextButton(onClick = {
                 val freq = freqText.toLongOrNull()
-                if (freq != null && freq > 0) onAdd(freq, label.ifEmpty { "Custom" }, mode)
-            }) { Text("Add") }
+                if (freq != null && freq > 0) onAdd(freq, label.ifEmpty { strings[StringKey.Custom] }, mode)
+            }) { Text(strings[StringKey.Add]) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(strings[StringKey.Cancel]) } },
     )
 }
 
@@ -1457,18 +1474,32 @@ private fun frequencyText(frequency: Long, mode: String): String =
 
 @Composable
 private fun ErrorCard(
-    message: String,
-    alternatives: List<SdrReceiver>,
+    error: ReceiverError,
     onRetry: () -> Unit,
     onSelect: (SdrReceiver) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
+    val message = when (error) {
+        is ReceiverError.Connect -> strings.failureMessage(error.type)
+        is ReceiverError.Generic ->
+            if (error.attempts != null) strings[StringKey.GenericErrorAttempts].format(error.attempts) else strings[StringKey.GenericError]
+        is ReceiverError.OutOfRange -> strings[StringKey.OutOfRange].format(
+            error.frequencyHz / 1_000_000.0,
+            error.minHz / 1_000_000.0,
+            error.maxHz / 1_000_000.0,
+        )
+    }
+    val alternatives = when (error) {
+        is ReceiverError.Connect -> error.alternatives
+        else -> emptyList()
+    }
     androidx.compose.material3.Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            Text("Could not connect", style = MaterialTheme.typography.titleSmall)
+            Text(strings[StringKey.CouldNotConnect], style = MaterialTheme.typography.titleSmall)
             Text(message, style = MaterialTheme.typography.bodySmall)
             if (alternatives.isNotEmpty()) {
-                Text("Alternatives", style = MaterialTheme.typography.labelMedium)
+                Text(strings[StringKey.Alternatives], style = MaterialTheme.typography.labelMedium)
                 alternatives.take(3).forEach { alt ->
                     Row(
                         Modifier.fillMaxWidth(),
@@ -1476,12 +1507,12 @@ private fun ErrorCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(alt.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onSelect(alt) }) { Text("Use") }
+                        TextButton(onClick = { onSelect(alt) }) { Text(strings[StringKey.Use]) }
                     }
                 }
             }
             Row(Modifier.padding(top = 8.dp)) {
-                OutlinedButton(onClick = onRetry) { Text("Retry") }
+                OutlinedButton(onClick = onRetry) { Text(strings[StringKey.Retry]) }
             }
         }
     }
@@ -1489,12 +1520,13 @@ private fun ErrorCard(
 
 @Composable
 private fun ReconnectingBanner(attempts: Int) {
-    val attemptText = if (attempts > 0) " (attempt $attempts)" else ""
+    val strings = LocalStrings.current
+    val attemptText = if (attempts > 0) strings[StringKey.AttemptSuffix].format(attempts) else ""
     androidx.compose.material3.Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Text(
-            "Reconnecting…$attemptText",
+            strings[StringKey.Reconnecting].format(attemptText),
             modifier = Modifier.padding(12.dp),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -1507,15 +1539,16 @@ private fun WebPane(
     url: String,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     var reloadKey by remember { mutableIntStateOf(0) }
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth().padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("WEB RECEIVER", color = RadioAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text(strings[StringKey.WebReceiver], color = RadioAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { reloadKey++ }) { Text("RELOAD") }
+            TextButton(onClick = { reloadKey++ }) { Text(strings[StringKey.Reload]) }
         }
         AndroidView(
             factory = { context ->

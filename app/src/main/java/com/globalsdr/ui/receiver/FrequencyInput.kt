@@ -30,6 +30,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import com.globalsdr.domain.model.Band
+import com.globalsdr.i18n.LocalStrings
+import com.globalsdr.i18n.StringKey
 import java.util.Locale
 
 data class FrequencyRange(val minHz: Long, val maxHz: Long)
@@ -53,23 +55,31 @@ internal fun formatMHz(hz: Long): String {
     return text.trimEnd('0').trimEnd('.')
 }
 
+internal enum class FrequencyError { EMPTY, INVALID, NON_POSITIVE, OUT_OF_RANGE }
+
 internal sealed interface FrequencyParseResult {
     data class Ok(val hz: Long) : FrequencyParseResult
-    data class Invalid(val message: String) : FrequencyParseResult
+    data class Invalid(
+        val reason: FrequencyError,
+        val minHz: Long,
+        val maxHz: Long,
+    ) : FrequencyParseResult
 }
 
 internal fun parseMHz(text: String, range: FrequencyRange): FrequencyParseResult {
     val trimmed = text.trim()
-    if (trimmed.isEmpty()) return FrequencyParseResult.Invalid("Enter a frequency in MHz")
+    if (trimmed.isEmpty()) return FrequencyParseResult.Invalid(FrequencyError.EMPTY, range.minHz, range.maxHz)
     val mhz = trimmed.toDoubleOrNull()
     if (mhz == null || !mhz.isFinite()) {
-        return FrequencyParseResult.Invalid("Invalid frequency")
+        return FrequencyParseResult.Invalid(FrequencyError.INVALID, range.minHz, range.maxHz)
     }
     val hz = Math.round(mhz * 1_000_000.0)
-    if (hz <= 0L) return FrequencyParseResult.Invalid("Frequency must be greater than 0")
+    if (hz <= 0L) return FrequencyParseResult.Invalid(FrequencyError.NON_POSITIVE, range.minHz, range.maxHz)
     if (hz < range.minHz || hz > range.maxHz) {
         return FrequencyParseResult.Invalid(
-            "Out of range: ${formatMHz(range.minHz)}–${formatMHz(range.maxHz)} MHz",
+            FrequencyError.OUT_OF_RANGE,
+            range.minHz,
+            range.maxHz,
         )
     }
     return FrequencyParseResult.Ok(hz)
@@ -86,6 +96,7 @@ fun FrequencyInputField(
     onFrequencyChange: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     var textFieldValue by remember { mutableStateOf(TextFieldValue(formatMHz(frequencyHz))) }
     var error by remember { mutableStateOf<String?>(null) }
     var focused by remember { mutableStateOf(false) }
@@ -103,7 +114,15 @@ fun FrequencyInputField(
         if (now - lastApplyAt < 300L) return
         lastApplyAt = now
         when (val parsed = parseMHz(textFieldValue.text, range)) {
-            is FrequencyParseResult.Invalid -> error = parsed.message
+            is FrequencyParseResult.Invalid -> error = when (parsed.reason) {
+                FrequencyError.EMPTY -> strings[StringKey.EnterFrequency]
+                FrequencyError.INVALID -> strings[StringKey.InvalidFrequency]
+                FrequencyError.NON_POSITIVE -> strings[StringKey.FrequencyMustBePositive]
+                FrequencyError.OUT_OF_RANGE -> strings[StringKey.OutOfRangeFrequency].format(
+                    formatMHz(parsed.minHz),
+                    formatMHz(parsed.maxHz),
+                )
+            }
             is FrequencyParseResult.Ok -> {
                 error = null
                 if (parsed.hz == frequencyHz) {
@@ -123,7 +142,7 @@ fun FrequencyInputField(
                 textFieldValue = newValue
                 if (error != null) error = null
             },
-            label = { Text("Frequency (MHz)") },
+            label = { Text(strings[StringKey.FrequencyLabel]) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Decimal,

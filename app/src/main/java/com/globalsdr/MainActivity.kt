@@ -12,12 +12,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.globalsdr.data.receiver.ReceiverRepository
 import com.globalsdr.diagnostics.SystemDiagnostics
 import com.globalsdr.data.receiver.ShareLinkParser
 import com.globalsdr.domain.model.ReceiverUrl
+import com.globalsdr.i18n.AppLanguage
+import com.globalsdr.i18n.LocalStrings
+import com.globalsdr.i18n.Strings
 import com.globalsdr.ui.GlobalSdrNavHost
 import com.globalsdr.ui.theme.GlobalSdrTheme
 import kotlinx.coroutines.CoroutineScope
@@ -46,11 +50,16 @@ class MainActivity : ComponentActivity() {
         }
         handleIntent(intent)
         enableEdgeToEdge()
+        AppLanguage.init(this)
         setContent {
-            val base = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(base.density, base.fontScale * 0.85f)) {
-                GlobalSdrTheme {
-                    GlobalSdrNavHost()
+            val language by AppLanguage.state
+            val strings = Strings.forLanguage(language)
+            CompositionLocalProvider(LocalStrings provides strings) {
+                val base = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(base.density, base.fontScale * 0.85f)) {
+                    GlobalSdrTheme {
+                        GlobalSdrNavHost()
+                    }
                 }
             }
         }

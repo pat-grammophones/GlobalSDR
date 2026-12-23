@@ -30,21 +30,4 @@ data class ConnectionFailure(
     val message: String,
     val alternatives: List<SdrReceiver> = emptyList(),
 ) {
-    val userMessage: String
-        get() = when (type) {
-            FailureType.OFFLINE -> "Receiver is offline"
-            FailureType.FULL -> "Receiver is full"
-            FailureType.TIMEOUT -> "Did not respond"
-            FailureType.PROTOCOL_MISMATCH -> "Unsupported configuration"
-            FailureType.UNSUPPORTED -> "Unsupported configuration"
-        }
-
-    val recoveryHint: String
-        get() = when (type) {
-            FailureType.OFFLINE -> "Try the nearest online alternative."
-            FailureType.FULL -> "Three alternatives within 500 km are shown below."
-            FailureType.TIMEOUT -> "Retry or choose an alternative."
-            FailureType.PROTOCOL_MISMATCH -> "Falling back to WebView mode where available."
-            FailureType.UNSUPPORTED -> "Falling back to WebView mode where available."
-        }
 }

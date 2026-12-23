@@ -54,6 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.globalsdr.ServiceLocator
+import com.globalsdr.i18n.LocalStrings
+import com.globalsdr.i18n.StringKey
+import com.globalsdr.ui.settings.PreferencesDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
@@ -103,6 +106,8 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     var favoritesOnly by remember { mutableStateOf(false) }
     var hasLocation by remember { mutableStateOf(false) }
     var showAddReceiver by remember { mutableStateOf(false) }
+    var showPreferences by remember { mutableStateOf(false) }
+    val strings = LocalStrings.current
     var deleteTarget by remember { mutableStateOf<SdrReceiver?>(null) }
     var newProtocol by remember { mutableStateOf(SdrProtocol.OPENWEBRX) }
     val scope = rememberCoroutineScope()
@@ -227,7 +232,18 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         if (favoritesOnly) sorted.filter { it.urlHash in favorites } else sorted
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("GlobalSDR") }) }) { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("GlobalSDR") },
+                actions = {
+                    TextButton(onClick = { showPreferences = true }) {
+                        Text(strings[StringKey.SettingsButton])
+                    }
+                },
+            )
+        },
+    ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             FilterBar(
                 selected = filters,
@@ -240,12 +256,12 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MenuButton(
-                    text = if (showList) "Map" else "List",
+                    text = if (showList) strings[StringKey.ListView] else strings[StringKey.MapView],
                     onClick = { showList = !showList },
                     modifier = Modifier.weight(1f),
                 )
                 MenuButton(
-                    text = if (hasLocation) "Near Me ✓" else "Near Me",
+                    text = if (hasLocation) strings[StringKey.NearMeActive] else strings[StringKey.NearMe],
                     onClick = {
                         if (hasLocation) {
                             hasLocation = false
@@ -256,10 +272,10 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                     },
                     modifier = Modifier.weight(1f),
                 )
-                MenuButton("Refresh", onClick = { viewModel.refresh() }, modifier = Modifier.weight(1f))
+                MenuButton(strings[StringKey.Refresh], onClick = { viewModel.refresh() }, modifier = Modifier.weight(1f))
                 MenuButton("Add", onClick = { showAddReceiver = true }, modifier = Modifier.weight(1f))
                 MenuButton(
-                    text = if (favoritesOnly) "All" else "Favorites",
+                    text = if (favoritesOnly) strings[StringKey.All] else strings[StringKey.Favorites],
                     onClick = { favoritesOnly = !favoritesOnly },
                     modifier = Modifier.weight(1f),
                 )
@@ -282,7 +298,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                 }
             }
             Text(
-                "${visible.size} receivers · seed/live cache · auto refresh 30m",
+                strings[StringKey.ReceiversSummary].format(visible.size),
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
@@ -310,14 +326,14 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         val canAdd = resolvedHost.isNotEmpty() && resolvedPort != null
         AlertDialog(
             onDismissRequest = { showAddReceiver = false },
-            title = { Text("Add receiver") },
+            title = { Text(strings[StringKey.AddReceiver]) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name (optional)") })
-                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host") })
-                    OutlinedTextField(value = port, onValueChange = { port = it }, label = { Text("Port") })
-                    OutlinedTextField(value = link, onValueChange = { link = it }, label = { Text("Share link (optional)") })
-                    Text("Protocol", style = MaterialTheme.typography.labelMedium)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings[StringKey.FieldName]) })
+                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text(strings[StringKey.FieldHost]) })
+                    OutlinedTextField(value = port, onValueChange = { port = it }, label = { Text(strings[StringKey.FieldPort]) })
+                    OutlinedTextField(value = link, onValueChange = { link = it }, label = { Text(strings[StringKey.FieldLink]) })
+                    Text(strings[StringKey.LabelProtocol], style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         SdrProtocol.entries.forEach { p ->
                             TextButton(onClick = { newProtocol = p }) { Text(p.name) }
@@ -345,26 +361,30 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                         showAddReceiver = false
                     },
                     enabled = canAdd,
-                ) { Text("Add") }
+                ) { Text(strings[StringKey.Add]) }
             },
-            dismissButton = { TextButton(onClick = { showAddReceiver = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showAddReceiver = false }) { Text(strings[StringKey.Cancel]) } },
         )
     }
 
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Remove receiver?") },
-            text = { Text("${target.name} will be removed from your list.") },
+            title = { Text(strings[StringKey.RemoveReceiverTitle]) },
+            text = { Text(strings[StringKey.RemoveReceiverMessage].format(target.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     val hash = target.urlHash
                     deleteTarget = null
                     scope.launch { ServiceLocator.receiverRepository.removeUserReceiver(hash) }
-                }) { Text("Remove") }
+                }) { Text(strings[StringKey.Remove]) }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(strings[StringKey.Cancel]) } },
         )
+    }
+
+    if (showPreferences) {
+        PreferencesDialog(onDismiss = { showPreferences = false })
     }
 }
 
@@ -412,10 +432,11 @@ private fun OnlineOnlyChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text("Online only") },
+        label = { Text(strings[StringKey.OnlineOnly]) },
         modifier = Modifier.height(40.dp),
     )
 }
@@ -427,8 +448,9 @@ private fun FilterBar(
     onBand: (Band?) -> Unit,
     onOnlineOnly: (Boolean) -> Unit,
 ) {
+    val strings = LocalStrings.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Text("Filters", style = MaterialTheme.typography.titleSmall)
+        Text(strings[StringKey.Filters], style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(4.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 460.dp) {
@@ -526,6 +548,7 @@ private fun ReceiverTile(
     onToggleFavorite: () -> Unit,
     onDelete: (SdrReceiver) -> Unit,
 ) {
+    val strings = LocalStrings.current
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Column(Modifier.padding(12.dp)) {
             Text(receiver.name, style = MaterialTheme.typography.titleSmall)
@@ -533,16 +556,16 @@ private fun ReceiverTile(
                 "${receiver.protocol} · ${receiver.displayLocation} · ${receiver.band ?: "-"}",
                 style = MaterialTheme.typography.bodySmall,
             )
-            Text(if (receiver.online) "Online" else "Offline / unknown", style = MaterialTheme.typography.labelSmall)
+            Text(if (receiver.online) strings[StringKey.OnlineStatus] else strings[StringKey.OfflineUnknown], style = MaterialTheme.typography.labelSmall)
             Row(
                 Modifier.padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(onClick = { onOpenReceiver(receiver) }, modifier = Modifier.weight(1f)) { Text("Connect") }
+                Button(onClick = { onOpenReceiver(receiver) }, modifier = Modifier.weight(1f)) { Text(strings[StringKey.Connect]) }
                 TextButton(onClick = onToggleFavorite) { Text(if (isFavorite) "★" else "☆") }
             }
             if (receiver.source == "user") {
-                TextButton(onClick = { onDelete(receiver) }, modifier = Modifier.padding(top = 2.dp)) { Text("Remove") }
+                TextButton(onClick = { onDelete(receiver) }, modifier = Modifier.padding(top = 2.dp)) { Text(strings[StringKey.Remove]) }
             }
         }
     }
