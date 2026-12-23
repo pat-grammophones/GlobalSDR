@@ -213,11 +213,14 @@ class OpenWebRxConnection(
         if (samples.size <= first) return
         val centidb = samples.copyOfRange(first, samples.size)
         val span = sampleRate.toLong()
-        // The FFT window follows the receiver's current tuning (the DSP offset
-        // moves the whole receiver), not the config's centre_freq. Labelling
-        // it with center_freq shifts the whole waterfall/spectrum when the
-        // user retunes away from the default centre.
-        val center = currentFrequency.value.takeIf { it > 0L } ?: centerFreq
+        // The FFT is the receiver's full IQ band, fixed on the receiver centre
+        // (config center_freq). Tuning only moves the demodulator by an offset
+        // from that centre; verified on this server: with offsets 0, +925 kHz
+        // and -925 kHz the strongest bin stayed at the centre bin, so the
+        // waterfall content does not move when tuning. Labelling the frame
+        // with currentFrequency would shift the whole ruler by the offset and
+        // re-centre the display on every tune.
+        val center = centerFreq.takeIf { it > 0L } ?: currentFrequency.value
         val start = (center - span / 2).coerceAtLeast(0)
         emitSpectrumFrame(
             SpectrumFrame(
