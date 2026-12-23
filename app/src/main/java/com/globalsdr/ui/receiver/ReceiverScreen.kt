@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +61,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -1085,9 +1090,32 @@ private fun ScopeColumn(
     fineTuning: Boolean,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
-    Column(modifier) {
+    val density = LocalDensity.current
+    var totalHeightPx by remember { mutableStateOf(0) }
+    var headerHeightPx by remember { mutableStateOf(0) }
+    var waterfallHeightDp by remember { mutableStateOf(0f) }
+    var userAdjusted by remember { mutableStateOf(false) }
+    val spectrumDp = if (compact) 140.dp else 210.dp
+    val rulerDp = 30.dp
+    val dividerDp = 24.dp
+    val gapDp = 4.dp
+    val minWaterfallDp = 80f
+    val maxWaterfallDp = if (totalHeightPx > 0 && headerHeightPx > 0) {
+        val fixedPx = with(density) {
+            (spectrumDp + rulerDp + dividerDp + gapDp + gapDp).toPx()
+        } + headerHeightPx
+        ((totalHeightPx - fixedPx) / density.density).coerceAtLeast(0f)
+    } else 300f
+    val defaultWaterfallDp = (maxWaterfallDp * 0.5f)
+        .coerceIn(minWaterfallDp, maxWaterfallDp.coerceAtLeast(minWaterfallDp))
+    val waterfallHeight = if (userAdjusted) waterfallHeightDp else defaultWaterfallDp
+    val currentWaterfallHeight by rememberUpdatedState(waterfallHeight)
+    val currentMaxWaterfallDp by rememberUpdatedState(maxWaterfallDp)
+
+    Column(modifier.onSizeChanged { totalHeightPx = it.height }) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("SCOPE", color = RadioAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
@@ -1113,37 +1141,65 @@ private fun ScopeColumn(
             onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
             onMarkerTune = { viewModel.dragTo(it) },
             onMarkerTuneEnd = { viewModel.finishDragTune() },
-            modifier = Modifier.fillMaxWidth().height(if (compact) 140.dp else 210.dp),
+            modifier = Modifier.fillMaxWidth().height(spectrumDp),
         )
 
-        WaterfallCanvas(
-            viewModel = viewModel,
-            centerHz = viewModel.centerHz,
-            spanHz = viewModel.spanHz,
-            fullBandStartHz = viewModel.waterfallFullStartHz,
-            fullBandSpanHz = viewModel.waterfallFullSpanHz,
-            onTune = { viewModel.tune(it, viewModel.mode) },
-            onPan = { viewModel.panAndTune(it) },
-            onPanEnd = { viewModel.finishPan() },
-            onMarkerTune = { viewModel.dragTo(it) },
-            onMarkerTuneEnd = { viewModel.finishDragTune() },
-            fineTuning = fineTuning,
-            onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
-            onCenterStrongest = {
-                viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
-            },
-            frequencyHz = viewModel.frequency,
-            filterBandwidthHz = viewModel.filterBandwidthHz,
-            onBandwidthChange = { viewModel.setFilterBandwidth(it) },
-            onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
+        Spacer(Modifier.height(gapDp))
+
+        Box(
+            Modifier.fillMaxWidth().height(waterfallHeight.dp),
+        ) {
+            WaterfallCanvas(
+                viewModel = viewModel,
+                centerHz = viewModel.centerHz,
+                spanHz = viewModel.spanHz,
+                fullBandStartHz = viewModel.waterfallFullStartHz,
+                fullBandSpanHz = viewModel.waterfallFullSpanHz,
+                onTune = { viewModel.tune(it, viewModel.mode) },
+                onPan = { viewModel.panAndTune(it) },
+                onPanEnd = { viewModel.finishPan() },
+                onMarkerTune = { viewModel.dragTo(it) },
+                onMarkerTuneEnd = { viewModel.finishDragTune() },
+                fineTuning = fineTuning,
+                onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
+                onCenterStrongest = {
+                    viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
+                },
+                frequencyHz = viewModel.frequency,
+                filterBandwidthHz = viewModel.filterBandwidthHz,
+                onBandwidthChange = { viewModel.setFilterBandwidth(it) },
+                onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(dividerDp)
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, delta ->
+                            change.consume()
+                            val newHeight = (currentWaterfallHeight + delta.y / density.density)
+                                .coerceIn(minWaterfallDp, currentMaxWaterfallDp)
+                            waterfallHeightDp = newHeight
+                            userAdjusted = true
+                        }
+                    },
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(2.dp)
+                        .align(Alignment.Center)
+                        .background(RadioAmber),
+                )
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
 
         FrequencyRuler(
             centerHz = viewModel.centerHz,
             spanHz = viewModel.spanHz,
             frequencyHz = viewModel.frequency,
-            modifier = Modifier.fillMaxWidth().height(30.dp),
+            modifier = Modifier.fillMaxWidth().height(rulerDp),
         )
     }
 }
