@@ -32,6 +32,7 @@ import com.globalsdr.data.protocol.ConnectToReceiver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 internal object SpectrumMapping {
     private const val FALLBACK_WIDTH_PX = 300f
@@ -211,6 +212,13 @@ class ReceiverViewModel(
     var waterfallReset by mutableIntStateOf(0)
         private set
 
+    /** Full receiver band carried by the waterfall frames; the display range is separate. */
+    var waterfallFullStartHz by mutableStateOf(0L)
+        private set
+    var waterfallFullSpanHz by mutableStateOf(0L)
+        private set
+    private var displayInitialized = false
+
     // The waterfall is displayed on a fixed 20 rows/s cadence. Servers often
     // send fewer rows (this one ~16/s), so missing rows are filled with blended
     // rows between the previous and new real row instead of stalling the scroll.
@@ -244,6 +252,9 @@ class ReceiverViewModel(
         waterfallTimes.clear()
         waterfallVersion = 0
         waterfallReset++
+        waterfallFullStartHz = 0
+        waterfallFullSpanHz = 0
+        displayInitialized = false
         lastWaterfallRow = null
         lastWaterfallTime = 0L
         waterfallAccMs = 0L
@@ -406,12 +417,24 @@ class ReceiverViewModel(
                         }
                     }
                     waterfallVersion++
-                    while (waterfallRows.size > 200) {
+                    while (waterfallRows.size > 1200) {
                         waterfallRows.removeAt(waterfallRows.lastIndex)
                         waterfallTimes.removeAt(waterfallTimes.lastIndex)
                     }
-                    spanHz = frame.frequencySpanHz
-                    centerHz = frame.frequencyStartHz + frame.frequencySpanHz / 2
+                    val fullStart = frame.frequencyStartHz
+                    val fullSpan = frame.frequencySpanHz
+                    if (fullSpan > 0L) {
+                        val fullChanged = fullStart != waterfallFullStartHz || fullSpan != waterfallFullSpanHz
+                        waterfallFullStartHz = fullStart
+                        waterfallFullSpanHz = fullSpan
+                        if (!displayInitialized || fullChanged) {
+                            // First frame for this receiver (or a new full band):
+                            // show the whole band, then keep the user's zoom/pan.
+                            centerHz = fullStart + fullSpan / 2
+                            spanHz = fullSpan
+                            displayInitialized = true
+                        }
+                    }
                     waterfallBinsAreDb = frame.binsAreDb
                 }
             }
@@ -652,18 +675,52 @@ class ReceiverViewModel(
 
     fun zoom(factor: Float, anchorHz: Long? = null) {
         val oldSpan = spanHz
+        android.util.Log.d(
+            "WaterfallZoom",
+            "factor=$factor anchor=$anchorHz span=$spanHz center=$centerHz " +
+                "full=${waterfallFullStartHz}/${waterfallFullSpanHz} freq=$frequency bw=$filterBandwidthHz",
+        )
         val next = ZoomSpan.next(oldSpan, factor)
-        spanHz = next
+        val maxSpan = waterfallFullSpanHz
+        val clamped = if (maxSpan > 0L) minOf(next, maxSpan) else next
+        spanHz = clamped
         if (anchorHz != null) {
-            centerHz = ZoomAnchor.keepAnchor(oldSpan, next, anchorHz, centerHz)
+            var c = ZoomAnchor.keepAnchor(oldSpan, clamped, anchorHz, centerHz)
+            if (maxSpan > 0L) {
+                val minC = waterfallFullStartHz + clamped / 2
+                val maxC = waterfallFullStartHz + maxSpan - clamped / 2
+                c = c.coerceIn(minC, maxC)
+            }
+            centerHz = c
         }
     }
 
     fun strongestFrequency(): Long? {
         val row = waterfallRows.firstOrNull() ?: return null
-        val best = WaterfallMapping.strongestBinIndex(row)
-        val fraction = if (row.size <= 1) 0.5f else best.toFloat() / (row.size - 1)
-        return centerHz + ((fraction - 0.5f) * spanHz).toLong()
+        val fullStart = waterfallFullStartHz
+        val fullSpan = waterfallFullSpanHz
+        if (fullSpan <= 0L || row.size <= 1) {
+            val best = WaterfallMapping.strongestBinIndex(row)
+            val fraction = if (row.size <= 1) 0.5f else best.toFloat() / (row.size - 1)
+            return centerHz + ((fraction - 0.5f) * spanHz).toLong()
+        }
+        val displayStart = centerHz - spanHz / 2
+        val displayEnd = centerHz + spanHz / 2
+        val binStart = ((displayStart - fullStart) * row.size / fullSpan)
+            .toInt().coerceIn(0, row.size - 1)
+        val binEnd = ((displayEnd - fullStart) * row.size / fullSpan)
+            .toInt().coerceIn(0, row.size - 1)
+        var best = binStart
+        var bestValue = -1
+        for (i in binStart..binEnd) {
+            val v = row[i].toInt() and 0xff
+            if (v > bestValue) {
+                bestValue = v
+                best = i
+            }
+        }
+        val fraction = best.toFloat() / (row.size - 1)
+        return fullStart + (fraction * fullSpan).toLong()
     }
 
     fun addFrequency(freq: Long, mode: DemodMode, label: String) {

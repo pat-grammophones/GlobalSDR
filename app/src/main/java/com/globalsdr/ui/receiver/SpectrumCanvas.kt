@@ -100,6 +100,8 @@ fun SpectrumCanvas(
     viewModel: ReceiverViewModel,
     centerHz: Long,
     spanHz: Long,
+    fullBandStartHz: Long = 0,
+    fullBandSpanHz: Long = 0,
     frequencyHz: Long,
     filterBandwidthHz: Int = 0,
     onBandwidthChange: (Int) -> Unit = {},
@@ -182,25 +184,38 @@ fun SpectrumCanvas(
                 drawLine(Color(0xAAFFFFFF), Offset(w - 12f, y), Offset(w, y), strokeWidth = 1f)
             }
 
+            val useFullBand = fullBandSpanHz > 0L
             when {
                 signed != null && signed.size > 1 -> {
                     val n = signed.size
-                    val trace = suppressSpikes(FloatArray(n) { signed[it].toFloat() / 100f + offset })
-                    val path = tracePath(
-                        n,
-                        { spectrumX(it, n, w) },
-                        { spectrumTraceDbY(trace[it], h) },
-                    )
+                    val sampled = if (useFullBand) FloatArray(w.toInt()) { x ->
+                        val freq = centerHz + (((x + 0.5f) / w - 0.5f) * spanHz).toLong()
+                        val idx = ((freq - fullBandStartHz) * (n - 1) / fullBandSpanHz)
+                            .toInt().coerceIn(0, n - 1)
+                        signed[idx].toFloat() / 100f + offset
+                    } else FloatArray(n) { signed[it].toFloat() / 100f + offset }
+                    val trace = suppressSpikes(sampled)
+                    val path = if (useFullBand) {
+                        tracePath(trace.size, { x: Int -> x.toFloat() }, { spectrumTraceDbY(trace[it], h) })
+                    } else {
+                        tracePath(n, { spectrumX(it, n, w) }, { spectrumTraceDbY(trace[it], h) })
+                    }
                     drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
                 bins != null && bins.size > 1 -> {
                     val n = bins.size
-                    val trace = suppressSpikes(FloatArray(n) { (relativeDb(bins[it].toInt()) + offset).coerceIn(0f, MAX_REL_DB) })
-                    val path = tracePath(
-                        n,
-                        { spectrumX(it, n, w) },
-                        { spectrumTraceY(trace[it], h) },
-                    )
+                    val sampled = if (useFullBand) FloatArray(w.toInt()) { x ->
+                        val freq = centerHz + (((x + 0.5f) / w - 0.5f) * spanHz).toLong()
+                        val idx = ((freq - fullBandStartHz) * (n - 1) / fullBandSpanHz)
+                            .toInt().coerceIn(0, n - 1)
+                        (relativeDb(bins[idx].toInt()) + offset).coerceIn(0f, MAX_REL_DB)
+                    } else FloatArray(n) { (relativeDb(bins[it].toInt()) + offset).coerceIn(0f, MAX_REL_DB) }
+                    val trace = suppressSpikes(sampled)
+                    val path = if (useFullBand) {
+                        tracePath(trace.size, { x: Int -> x.toFloat() }, { spectrumTraceY(trace[it], h) })
+                    } else {
+                        tracePath(n, { spectrumX(it, n, w) }, { spectrumTraceY(trace[it], h) })
+                    }
                     drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
             }

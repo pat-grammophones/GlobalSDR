@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+export GLOBALSDR_PROJECT_ROOT="${PROJECT_ROOT}"
+export GLOBALSDR_ANDROID_SOURCE="${PROJECT_ROOT}/app/src/main"
+export GLOBALSDR_ANDROID_TESTS="${PROJECT_ROOT}/app/src/test"
+export GLOBALSDR_IOS_SOURCE="${PROJECT_ROOT}/ios"
+export GLOBALSDR_README="${PROJECT_ROOT}/README.md"
+
+cd "${PROJECT_ROOT}"
+
+if [[ $# -gt 0 ]]; then
+    exec "$@"
+fi
+
+cat <<EOF
+GlobalSDR project root: ${GLOBALSDR_PROJECT_ROOT}
+Android source: ${GLOBALSDR_ANDROID_SOURCE}
+Android tests: ${GLOBALSDR_ANDROID_TESTS}
+iOS source: ${GLOBALSDR_IOS_SOURCE}
+README: ${GLOBALSDR_README}
+
+Environment variables exported:
+GLOBALSDR_PROJECT_ROOT
+GLOBALSDR_ANDROID_SOURCE
+GLOBALSDR_ANDROID_TESTS
+GLOBALSDR_IOS_SOURCE
+GLOBALSDR_README
+EOF

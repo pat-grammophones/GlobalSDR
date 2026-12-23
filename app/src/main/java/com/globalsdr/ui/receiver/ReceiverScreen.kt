@@ -8,6 +8,8 @@ import java.util.Locale
 import android.annotation.SuppressLint
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -43,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.globalsdr.data.frequency.FrequencyEntry
 import com.globalsdr.domain.model.ConnectionState
@@ -57,49 +61,52 @@ private fun WaterfallPanel(
     modifier: Modifier = Modifier,
 ) {
     android.util.Log.d("WaterfallPanel", "composed spectrum=${viewModel.spectrumFrame != null} rows=${viewModel.waterfallRows.size}")
-    Column(Modifier.fillMaxSize()) {
+    val configuration = LocalConfiguration.current
+    val spectrumHeight = if (configuration.screenHeightDp < 900) 48.dp else 96.dp
+    val waterfallHeightDp = (100f / 25.4f * 160f).dp
+    Column(modifier.fillMaxWidth()) {
         SpectrumCanvas(
             viewModel = viewModel,
             centerHz = viewModel.centerHz,
             spanHz = viewModel.spanHz,
+            fullBandStartHz = viewModel.waterfallFullStartHz,
+            fullBandSpanHz = viewModel.waterfallFullSpanHz,
             frequencyHz = viewModel.frequency,
             filterBandwidthHz = viewModel.filterBandwidthHz,
             onBandwidthChange = { viewModel.setFilterBandwidth(it) },
             onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
             onMarkerTune = { viewModel.dragTo(it) },
             onMarkerTuneEnd = { viewModel.finishDragTune() },
-            modifier = Modifier.fillMaxWidth().height(96.dp),
+            modifier = Modifier.fillMaxWidth().height(spectrumHeight),
         )
-        Column(Modifier.fillMaxWidth().weight(1f)) {
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                WaterfallCanvas(
-                    viewModel = viewModel,
-                    centerHz = viewModel.centerHz,
-                    spanHz = viewModel.spanHz,
-                    onTune = { viewModel.tune(it, viewModel.mode) },
-                    onPan = { viewModel.panAndTune(it) },
-                    onPanEnd = { viewModel.finishPan() },
-                    onMarkerTune = { viewModel.dragTo(it) },
-                    onMarkerTuneEnd = { viewModel.finishDragTune() },
-                    fineTuning = fineTuning,
-                    onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
-                    onCenterStrongest = {
-                        viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
-                    },
-                    frequencyHz = viewModel.frequency,
-                    filterBandwidthHz = viewModel.filterBandwidthHz,
-                    onBandwidthChange = { viewModel.setFilterBandwidth(it) },
-                    onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            FrequencyRuler(
-                centerHz = viewModel.centerHz,
-                spanHz = viewModel.spanHz,
-                frequencyHz = viewModel.frequency,
-                modifier = Modifier.fillMaxWidth().height(32.dp),
-            )
-        }
+        WaterfallCanvas(
+            viewModel = viewModel,
+            centerHz = viewModel.centerHz,
+            spanHz = viewModel.spanHz,
+            fullBandStartHz = viewModel.waterfallFullStartHz,
+            fullBandSpanHz = viewModel.waterfallFullSpanHz,
+            onTune = { viewModel.tune(it, viewModel.mode) },
+            onPan = { viewModel.panAndTune(it) },
+            onPanEnd = { viewModel.finishPan() },
+            onMarkerTune = { viewModel.dragTo(it) },
+            onMarkerTuneEnd = { viewModel.finishDragTune() },
+            fineTuning = fineTuning,
+            onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
+            onCenterStrongest = {
+                viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
+            },
+            frequencyHz = viewModel.frequency,
+            filterBandwidthHz = viewModel.filterBandwidthHz,
+            onBandwidthChange = { viewModel.setFilterBandwidth(it) },
+            onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
+            modifier = Modifier.fillMaxWidth().height(waterfallHeightDp),
+        )
+        FrequencyRuler(
+            centerHz = viewModel.centerHz,
+            spanHz = viewModel.spanHz,
+            frequencyHz = viewModel.frequency,
+            modifier = Modifier.fillMaxWidth().height(32.dp),
+        )
     }
 }
 
@@ -140,7 +147,9 @@ fun ReceiverScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        Column(
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()),
+        ) {
             if (viewModel.isReconnecting) {
                 ReconnectingBanner(attempts = viewModel.reconnectAttempt)
             }
@@ -160,9 +169,7 @@ fun ReceiverScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    WaterfallPanel(viewModel, fineTuning, modifier = Modifier.fillMaxSize())
-                }
+                WaterfallPanel(viewModel, fineTuning, modifier = Modifier.fillMaxWidth())
                 WaterfallLegend(
                     viewModel = viewModel,
                     modifier = Modifier
