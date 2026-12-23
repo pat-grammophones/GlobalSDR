@@ -4,6 +4,8 @@
 package com.globalsdr.ui.receiver
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.globalsdr.ui.theme.RadioAmber
@@ -56,37 +60,43 @@ fun TuningKnob(
     var startX by remember { mutableFloatStateOf(0f) }
     var startY by remember { mutableFloatStateOf(0f) }
 
-    Canvas(
+    Box(
         modifier
             .aspectRatio(1f)
+            .semantics { contentDescription = "Tuning knob" }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
                     startFrequency = currentFrequency
                     startX = down.position.x
                     startY = down.position.y
-                    var finished = false
-                    while (!finished) {
-                        val event = awaitPointerEvent()
-                        val pressed = event.changes.filter { it.pressed }
-                        if (pressed.isEmpty()) {
-                            finished = true
-                            break
+                    try {
+                        var finished = false
+                        while (!finished) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) {
+                                finished = true
+                                break
+                            }
+                            val change = pressed.first()
+                            val dx = change.position.x - startX
+                            val dy = -(change.position.y - startY)
+                            val delta = if (abs(dx) >= abs(dy)) dx else dy
+                            val steps = delta / 36f * (if (currentFine) 0.1f else 1f)
+                            val target = (startFrequency + steps * currentStep).roundToLong()
+                            if (target != currentFrequency) currentOnTune(target)
+                            change.consume()
                         }
-                        val change = pressed.first()
-                        val dx = change.position.x - startX
-                        val dy = -(change.position.y - startY)
-                        val delta = if (abs(dx) >= abs(dy)) dx else dy
-                        val steps = delta / 36f * (if (currentFine) 0.1f else 1f)
-                        val target = (startFrequency + steps * currentStep).roundToLong()
-                        if (target != currentFrequency) currentOnTune(target)
-                        if (delta != 0f) change.consume()
+                    } finally {
+                        currentOnFinish()
                     }
-                    currentOnFinish()
                 }
             },
     ) {
-        val w = size.width
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
         val h = size.height
         val cx = w / 2f
         val cy = h / 2f
@@ -139,5 +149,6 @@ fun TuningKnob(
             center = Offset(cx, cy),
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f),
         )
+        }
     }
 }

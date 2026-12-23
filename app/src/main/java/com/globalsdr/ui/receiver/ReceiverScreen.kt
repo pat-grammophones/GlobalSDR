@@ -1093,7 +1093,7 @@ private fun CompactTuningRow(
                 fineTuning = fineTuning,
                 onTune = viewModel::tuneKnob,
                 onFinish = viewModel::finishKnob,
-                modifier = Modifier.size(82.dp),
+                modifier = Modifier.size(140.dp),
             )
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
