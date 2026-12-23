@@ -247,6 +247,42 @@ object OpenWebRxProtocol {
         return decodeAdpcm(frame.copyOfRange(1, frame.size), hasSync = true)
     }
 
+    /**
+     * One OpenWebRX spectrum packet: 1 opcode byte plus 4101 ADPCM bytes, which
+     * decode to 8202 samples (8192 bins minus the 10-sample encoder pad).
+     */
+    const val SPECTRUM_PACKET_BYTES = 4102
+
+    /**
+     * OpenWebRX occasionally coalesces two spectrum packets into one WebSocket
+     * message and drops the second opcode byte, so the frame is one byte short of
+     * two full packets (8203 instead of 8204). Split it back into two packets:
+     * decoding the concatenation as one FFT yields a bogus 16394-bin spectrum that
+     * shows up as garbage spikes. A frame that already carries both opcodes
+     * (8204 bytes) is split the same way.
+     */
+    fun splitSpectrumFrames(frame: ByteArray): List<ByteArray> {
+        if (frame.isEmpty()) return listOf(frame)
+        val opcode = frame[0].toInt() and 0xff
+        if (opcode != 1 && opcode != 3) return listOf(frame)
+        return when (frame.size) {
+            SPECTRUM_PACKET_BYTES * 2 - 1 -> {
+                // Second opcode lost: the second packet starts at its first data byte.
+                listOf(
+                    frame.copyOf(SPECTRUM_PACKET_BYTES),
+                    byteArrayOf(opcode.toByte()) + frame.copyOfRange(SPECTRUM_PACKET_BYTES, frame.size),
+                )
+            }
+            SPECTRUM_PACKET_BYTES * 2 -> {
+                listOf(
+                    frame.copyOf(SPECTRUM_PACKET_BYTES),
+                    frame.copyOfRange(SPECTRUM_PACKET_BYTES, frame.size),
+                )
+            }
+            else -> listOf(frame)
+        }
+    }
+
     fun decodeSpectrumFrame(frame: ByteArray): ShortArray? {
         if (frame.isEmpty() || (frame[0].toInt() and 0xff) != 1) return null
         val data = frame.copyOfRange(1, frame.size)

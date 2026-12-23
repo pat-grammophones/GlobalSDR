@@ -130,13 +130,11 @@ class OpenWebRxConnection(
                 markReady()
             }
             1 -> {
-                val bins = OpenWebRxProtocol.decodeSpectrumFrame(frame) ?: return
-                emitSpectrum(bins, frame.size)
+                handleSpectrumFrame(frame)
             }
             3 -> {
                 // Secondary FFT: useful for secondary decoders; main waterfall is opcode 1.
-                val bins = OpenWebRxProtocol.decodeSpectrumFrame(frame) ?: return
-                emitSpectrum(bins, frame.size)
+                handleSpectrumFrame(frame)
             }
             4 -> {
                 // HD audio: stateful ADPCM, packets may lack a SYNC header.
@@ -208,6 +206,17 @@ class OpenWebRxConnection(
         }
         emitAudio(bytes)
         updateAudioSampleRate(audioRate)
+    }
+
+    private fun handleSpectrumFrame(frame: ByteArray) {
+        val packets = OpenWebRxProtocol.splitSpectrumFrames(frame)
+        if (packets.size > 1) {
+            Log.w("Spectrum", "split fused spectrum packet (${frame.size} B) into ${packets.size}")
+        }
+        for (packet in packets) {
+            val bins = OpenWebRxProtocol.decodeSpectrumFrame(packet) ?: continue
+            emitSpectrum(bins, packet.size)
+        }
     }
 
     private fun emitSpectrum(samples: ShortArray, packetLength: Int) {
