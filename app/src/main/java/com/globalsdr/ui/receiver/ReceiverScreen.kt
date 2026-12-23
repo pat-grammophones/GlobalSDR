@@ -299,12 +299,12 @@ fun ReceiverScreen(
             ) {
                 SectionHeader(title = strings[StringKey.Functions], subtitle = strings[StringKey.SectionVfo], accent = RadioBlue)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("VFO A", color = RadioTextDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(strings[StringKey.VfoA], color = RadioTextDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Text(formatMHz(viewModel.vfoAFreq), color = RadioText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text("  ${viewModel.vfoAMode.name}", color = RadioBlue, fontSize = 12.sp)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("VFO B", color = RadioTextDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(strings[StringKey.VfoB], color = RadioTextDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Text(formatMHz(viewModel.vfoBFreq), color = RadioText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text("  ${viewModel.vfoBMode.name}", color = RadioBlue, fontSize = 12.sp)
                 }
@@ -337,10 +337,10 @@ fun ReceiverScreen(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SectionHeader(title = "LEVELS", subtitle = "Audio, RF gain and display", accent = RadioGreen)
+                SectionHeader(title = strings[StringKey.Levels], subtitle = strings[StringKey.AudioRfdGainDisplay], accent = RadioGreen)
                 LevelControls(viewModel, Modifier.fillMaxWidth())
                 Text(
-                    "RX ONLY · NO TRANSMIT",
+                    strings[StringKey.RxOnlyNoTx],
                     color = RadioGreen,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -750,9 +750,10 @@ private fun SMeter(
                 )
             }
         }
+        val strings = LocalStrings.current
         if (!compact) {
             Text(
-                text = "PEAK %.0f dB".format(peakDb),
+                text = strings[StringKey.PeakDb].format(peakDb),
                 color = RadioTextDim,
                 fontSize = 9.sp,
                 modifier = Modifier.padding(top = 2.dp),

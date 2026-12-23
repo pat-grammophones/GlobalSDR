@@ -35,6 +35,8 @@ import com.globalsdr.ui.theme.RadioAmber
 import com.globalsdr.ui.theme.RadioAmberHot
 import com.globalsdr.ui.theme.RadioPanelHigh
 import com.globalsdr.ui.theme.RadioTextDim
+import com.globalsdr.i18n.LocalStrings
+import com.globalsdr.i18n.StringKey
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -60,6 +62,7 @@ fun TuningKnob(
     val currentFrequency by rememberUpdatedState(frequency)
     val currentOnTune by rememberUpdatedState(onTune)
     val currentOnFinish by rememberUpdatedState(onFinish)
+    val strings = LocalStrings.current
     var sizeState by remember { mutableStateOf(IntSize.Zero) }
 
     val effectiveStep = if (fineTuning) stepHz / 10 else stepHz
@@ -73,7 +76,7 @@ fun TuningKnob(
         modifier
             .aspectRatio(1f)
             .onSizeChanged { sizeState = it }
-            .semantics { contentDescription = "Tuning knob" }
+            .semantics { contentDescription = strings[StringKey.TuningKnobDescription] }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)

@@ -178,4 +178,12 @@ internal val dutchStrings: Map<StringKey, String> = mapOf(
     StringKey.NotificationText to "%1\$s · %2\$s MHz %3\$s",
     StringKey.ActionPause to "Pauze",
     StringKey.ActionStop to "Stop",
+    StringKey.VfoA to "VFO A",
+    StringKey.VfoB to "VFO B",
+    StringKey.Levels to "NIVEAU'S",
+    StringKey.PeakDb to "PEAK %.0f dB",
+    StringKey.AudioRfdGainDisplay to "Audio, RF-versterking en weergave",
+    StringKey.TuningKnobDescription to "Tuning knop",
+    StringKey.DbRelative to "dB rel.",
+    StringKey.RxOnlyNoTx to "ALLEEN ONDERNEEMEN · NIET ZENDEN",
 )

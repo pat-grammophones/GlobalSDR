@@ -178,4 +178,12 @@ internal val spanishStrings: Map<StringKey, String> = mapOf(
     StringKey.NotificationText to "%1\$s · %2\$s MHz %3\$s",
     StringKey.ActionPause to "Pausa",
     StringKey.ActionStop to "Detener",
+    StringKey.VfoA to "VFO A",
+    StringKey.VfoB to "VFO B",
+    StringKey.Levels to "NIVELES",
+    StringKey.PeakDb to "PEAK %.0f dB",
+    StringKey.AudioRfdGainDisplay to "Audio, ganancia RF y pantalla",
+    StringKey.TuningKnobDescription to "Rueda de sintonía",
+    StringKey.DbRelative to "dB rel.",
+    StringKey.RxOnlyNoTx to "SOLO ESCUCHA · NO TRANSMITIR",
 )

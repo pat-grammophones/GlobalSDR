@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import com.globalsdr.i18n.LocalStrings
+import com.globalsdr.i18n.StringKey
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -120,6 +122,7 @@ fun SpectrumCanvas(
     val currentSpanHz by rememberUpdatedState(spanHz)
     val currentFrequencyHz by rememberUpdatedState(frequencyHz)
     val currentBandwidthHz by rememberUpdatedState(filterBandwidthHz)
+    val strings = LocalStrings.current
     val leftHz = centerHz - spanHz / 2
     val signed = viewModel.spectrumFrame?.binsCentidB
     // Only read the waterfall rows when there is no signed spectrum frame;
@@ -261,7 +264,7 @@ fun SpectrumCanvas(
 
         Text(
             // Single axis label; the per-tick boxes above carry numeric values.
-            text = if (signed != null) "dB" else "dB rel.",
+            text = if (signed != null) strings[StringKey.Db] else strings[StringKey.DbRelative],
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 7.sp,
             modifier = Modifier

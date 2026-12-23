@@ -179,4 +179,8 @@ enum class StringKey {
     ActionPause,
     ActionPlay,
     ActionStop,
+    AudioRfdGainDisplay,
+    TuningKnobDescription,
+    DbRelative,
+    RxOnlyNoTx,
 }

@@ -178,4 +178,12 @@ internal val frenchStrings: Map<StringKey, String> = mapOf(
     StringKey.NotificationText to "%1\$s · %2\$s MHz %3\$s",
     StringKey.ActionPause to "Pause",
     StringKey.ActionStop to "Arrêter",
+    StringKey.VfoA to "VFO A",
+    StringKey.VfoB to "VFO B",
+    StringKey.Levels to "NIVEAUX",
+    StringKey.PeakDb to "PEAK %.0f dB",
+    StringKey.AudioRfdGainDisplay to "Audio, gain RF et affichage",
+    StringKey.TuningKnobDescription to "Bouton de réglage",
+    StringKey.DbRelative to "dB rel.",
+    StringKey.RxOnlyNoTx to "RÉCEPTION SEULE · PAS D'ÉMISSION",
 )
