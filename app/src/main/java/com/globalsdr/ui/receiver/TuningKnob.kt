@@ -3,6 +3,8 @@
  */
 package com.globalsdr.ui.receiver
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -60,6 +63,13 @@ fun TuningKnob(
     var startX by remember { mutableFloatStateOf(0f) }
     var startY by remember { mutableFloatStateOf(0f) }
 
+    val effectiveStep = if (fineTuning) stepHz / 10 else stepHz
+    val pointerSpan = (effectiveStep * 100L).coerceAtLeast(1L)
+    val targetAngle = (-120.0 + ((frequency % pointerSpan).toFloat() / pointerSpan.toFloat()) * 270.0).toFloat()
+    val animatedAngle = remember { Animatable(targetAngle) }
+    LaunchedEffect(targetAngle) {
+        animatedAngle.animateTo(targetAngle, tween(durationMillis = 90))
+    }
     Box(
         modifier
             .aspectRatio(1f)
@@ -129,10 +139,9 @@ fun TuningKnob(
         drawCircle(Color(0xFF0A0D11), radius = radius * 0.62f, center = Offset(cx, cy))
         drawCircle(Color(0xFF1B222B), radius = radius * 0.56f, center = Offset(cx, cy))
 
-        val pointerAngle = (-120.0 + ((currentFrequency % 30_000_000L).toFloat() / 30_000_000f) * 270.0).toFloat()
         val pointerEnd = Offset(
-            cx + cos(pointerAngle) * radius * 0.5f,
-            cy + sin(pointerAngle) * radius * 0.5f,
+            cx + cos(animatedAngle.value) * radius * 0.5f,
+            cy + sin(animatedAngle.value) * radius * 0.5f,
         )
         drawLine(
             color = RadioAmberHot,

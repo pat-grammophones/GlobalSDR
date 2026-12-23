@@ -64,7 +64,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.viewinterop.AndroidView
+import android.content.Context
+import android.view.KeyEvent
+import android.view.View
 import com.globalsdr.domain.model.Band
 import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.DemodMode
@@ -183,6 +187,24 @@ fun ReceiverScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+
+            AndroidView(
+                factory = { context -> KeyboardView(context) },
+                update = { v ->
+                    v.handler = { keyCode ->
+                        val step = if (fineTuning) viewModel.stepHz / 10 else viewModel.stepHz
+                        when (keyCode) {
+                            KeyEvent.KEYCODE_DPAD_UP -> { viewModel.nudge(step); true }
+                            KeyEvent.KEYCODE_DPAD_DOWN -> { viewModel.nudge(-step); true }
+                            KeyEvent.KEYCODE_PAGE_UP -> { viewModel.nudge(step * 10); true }
+                            KeyEvent.KEYCODE_PAGE_DOWN -> { viewModel.nudge(-step * 10); true }
+                            else -> false
+                        }
+                    }
+                    v.post { v.requestFocus() }
+                },
+                modifier = Modifier.size(1.dp).alpha(0f),
+            )
 
             if (!isWeb && showWebDialog) {
                 Dialog(onDismissRequest = { showWebDialog = false }) {
@@ -772,7 +794,7 @@ private fun DialPanel(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf(10L, 100L, 500L, 1000L).forEach { step ->
+            listOf(10L, 50L, 100L, 500L, 1000L, 5000L).forEach { step ->
                 PhysicalButton(
                     text = if (step >= 1000L) "${step / 1000}k" else step.toString(),
                     onClick = { viewModel.setStep(step) },
@@ -1093,7 +1115,7 @@ private fun CompactTuningRow(
                 fineTuning = fineTuning,
                 onTune = viewModel::tuneKnob,
                 onFinish = viewModel::finishKnob,
-                modifier = Modifier.size(140.dp),
+                modifier = Modifier.size(180.dp),
             )
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1365,5 +1387,18 @@ private fun WebPane(
             },
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+private class KeyboardView(context: Context) : View(context) {
+    var handler: ((Int) -> Boolean)? = null
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        return handler?.invoke(keyCode) ?: super.onKeyDown(keyCode, event)
     }
 }
