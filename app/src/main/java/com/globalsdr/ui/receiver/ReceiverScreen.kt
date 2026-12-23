@@ -63,7 +63,7 @@ private fun WaterfallPanel(
     android.util.Log.d("WaterfallPanel", "composed spectrum=${viewModel.spectrumFrame != null} rows=${viewModel.waterfallRows.size}")
     val configuration = LocalConfiguration.current
     val spectrumHeight = if (configuration.screenHeightDp < 900) 48.dp else 96.dp
-    val waterfallHeightDp = (100f / 25.4f * 160f).dp
+    val waterfallHeightDp = (50f / 25.4f * 160f).dp
     Column(modifier.fillMaxWidth()) {
         SpectrumCanvas(
             viewModel = viewModel,
