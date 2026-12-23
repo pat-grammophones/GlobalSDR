@@ -3,19 +3,21 @@
  */
 package com.globalsdr.ui.receiver
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.globalsdr.audio.GainMode
 import kotlin.math.roundToInt
 
@@ -39,71 +41,70 @@ fun AudioControls(
     onDisplayOffsetChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.padding(12.dp)) {
+    Column(
+        modifier = modifier.padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Text("Audio", style = MaterialTheme.typography.labelLarge)
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Volume", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text("${(volume * 100).roundToInt()}%", style = MaterialTheme.typography.bodyMedium)
+            Text("Volume", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
+            Text("${(volume * 100).roundToInt()}%", color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
-        Slider(
+        CompactSlider(
             value = volume,
             onValueChange = onVolumeChange,
             valueRange = 0f..1f,
-            modifier = Modifier.fillMaxWidth(),
         )
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Squelch", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text("$squelch dB", style = MaterialTheme.typography.bodyMedium)
+            Text("Squelch", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
+            Text("$squelch dB", color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
-        Slider(
+        CompactSlider(
             value = squelch.toFloat(),
             onValueChange = { onSquelchChange(it.toInt()) },
             valueRange = -150f..0f,
-            modifier = Modifier.fillMaxWidth(),
         )
 
-        Text("Processing", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+        Text("Processing", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Noise reduction", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text("$noiseReduction%", style = MaterialTheme.typography.bodyMedium)
+            Text("Noise reduction", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
+            Text("$noiseReduction%", color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
-        Slider(
+        CompactSlider(
             value = noiseReduction / 100f,
             onValueChange = { onNoiseReductionChange((it * 100).roundToInt()) },
             valueRange = 0f..1f,
-            modifier = Modifier.fillMaxWidth(),
         )
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Noise blanker", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text("Noise blanker", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
             Switch(checked = noiseBlanker, onCheckedChange = onNoiseBlankerChange)
         }
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Attenuation", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text("$attenuation%", style = MaterialTheme.typography.bodyMedium)
+            Text("Attenuation", modifier = Modifier.weight(1f), color = com.globalsdr.ui.theme.RadioTextDim, fontSize = 9.sp)
+            Text("$attenuation%", color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
-        Slider(
+        CompactSlider(
             value = attenuation / 100f,
             onValueChange = { onAttenuationChange((it * 100).roundToInt()) },
             valueRange = 0f..1f,
-            modifier = Modifier.fillMaxWidth(),
         )
 
-        Text("Gain", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+        Text("Gain", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -111,7 +112,8 @@ fun AudioControls(
             Text(
                 if (gainMode == GainMode.MANUAL) "Manual" else "Auto",
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
+                color = com.globalsdr.ui.theme.RadioTextDim,
+                fontSize = 9.sp,
             )
             Button(onClick = {
                 onGainModeChange(if (gainMode == GainMode.MANUAL) GainMode.AUTO else GainMode.MANUAL)
@@ -119,19 +121,20 @@ fun AudioControls(
                 Text(if (gainMode == GainMode.MANUAL) "Auto" else "Manual")
             }
         }
-        Slider(
+        CompactSlider(
             value = gain,
             onValueChange = onGainChange,
             valueRange = 0.5f..2f,
             enabled = gainMode == GainMode.MANUAL,
-            modifier = Modifier.fillMaxWidth(),
         )
         Text(
             if (gainMode == GainMode.MANUAL) "${(gain * 100).roundToInt()}%" else "Auto (AGC)",
-            style = MaterialTheme.typography.bodyMedium,
+            color = com.globalsdr.ui.theme.RadioText,
+            fontSize = 9.sp,
+            textAlign = TextAlign.Center,
         )
 
-        Text("Display", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+        Text("Display", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -139,15 +142,15 @@ fun AudioControls(
             Text(
                 "Waterfall/spectrum level",
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
+                color = com.globalsdr.ui.theme.RadioTextDim,
+                fontSize = 9.sp,
             )
-            Text("${displayOffsetDb.roundToInt()} dB", style = MaterialTheme.typography.bodyMedium)
+            Text("${displayOffsetDb.roundToInt()} dB", color = com.globalsdr.ui.theme.RadioText, fontSize = 9.sp)
         }
-        Slider(
+        CompactSlider(
             value = displayOffsetDb,
             onValueChange = onDisplayOffsetChange,
             valueRange = -24f..24f,
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

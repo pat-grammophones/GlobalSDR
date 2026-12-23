@@ -286,8 +286,8 @@ fun ReceiverScreen(
 
         RadioTab.FUNCTIONS -> ModalBottomSheet(onDismissRequest = { showSheet = null }, sheetState = sheetState) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SectionHeader(title = "FUNCTIONS", subtitle = "VFO, split and receiver bandwidth", accent = RadioBlue)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -326,8 +326,8 @@ fun ReceiverScreen(
         RadioTab.BAND -> Unit
         RadioTab.LEVEL -> ModalBottomSheet(onDismissRequest = { showSheet = null }, sheetState = sheetState) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SectionHeader(title = "LEVELS", subtitle = "Audio, RF gain and display", accent = RadioGreen)
                 LevelControls(viewModel, Modifier.fillMaxWidth())
@@ -343,8 +343,8 @@ fun ReceiverScreen(
 
         RadioTab.SCOPE -> ModalBottomSheet(onDismissRequest = { showSheet = null }, sheetState = sheetState) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SectionHeader(title = "SCOPE", subtitle = "Waterfall speed, contrast and gain", accent = RadioAmber)
                 WaterfallControls(viewModel, Modifier.fillMaxWidth())
@@ -525,15 +525,7 @@ private fun RadioBody(
                         .fillMaxHeight(),
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        DialPanel(
-                            viewModel = viewModel,
-                            receiver = receiver,
-                            fineTuning = fineTuning,
-                            onFineTuningChange = onFineTuningChange,
-                            onFrequencies = onFrequencies,
-                            onAddFrequency = onAddFrequency,
-                            onBand = onBand,
-                        )
+                        LevelPanel(viewModel = viewModel, modifier = Modifier.fillMaxWidth())
                     }
                 }
                 Column(
@@ -555,7 +547,15 @@ private fun RadioBody(
                         .fillMaxHeight(),
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        LevelPanel(viewModel = viewModel, modifier = Modifier.fillMaxWidth())
+                        DialPanel(
+                            viewModel = viewModel,
+                            receiver = receiver,
+                            fineTuning = fineTuning,
+                            onFineTuningChange = onFineTuningChange,
+                            onFrequencies = onFrequencies,
+                            onAddFrequency = onAddFrequency,
+                            onBand = onBand,
+                        )
                     }
                 }
             }
@@ -923,33 +923,68 @@ private fun LevelControls(
     viewModel: ReceiverViewModel,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SliderRow(
-            label = "Volume",
-            display = "${(viewModel.volume * 100).roundToInt()}%",
-            value = viewModel.volume,
-            range = 0f..1f,
-        ) { viewModel.changeVolume(it) }
-        SliderRow(
-            label = "Squelch",
-            display = "${viewModel.squelch} dB",
-            value = viewModel.squelch.toFloat(),
-            range = -150f..0f,
-        ) { viewModel.changeSquelch(it.toInt()) }
-        SliderRow(
-            label = "Noise reduction",
-            display = "${viewModel.noiseReduction}%",
-            value = viewModel.noiseReduction / 100f,
-            range = 0f..1f,
-        ) { viewModel.changeNoiseReduction((it * 100).roundToInt()) }
+    val twoColumn = LocalConfiguration.current.screenWidthDp >= 840
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (twoColumn) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SliderRow(
+                    label = "Volume",
+                    display = "${(viewModel.volume * 100).roundToInt()}%",
+                    value = viewModel.volume,
+                    range = 0f..1f,
+                    modifier = Modifier.weight(1f),
+                ) { viewModel.changeVolume(it) }
+                SliderRow(
+                    label = "Squelch",
+                    display = "${viewModel.squelch} dB",
+                    value = viewModel.squelch.toFloat(),
+                    range = -150f..0f,
+                    modifier = Modifier.weight(1f),
+                ) { viewModel.changeSquelch(it.toInt()) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SliderRow(
+                    label = "Noise red.",
+                    display = "${viewModel.noiseReduction}%",
+                    value = viewModel.noiseReduction / 100f,
+                    range = 0f..1f,
+                    modifier = Modifier.weight(1f),
+                ) { viewModel.changeNoiseReduction((it * 100).roundToInt()) }
+                SliderRow(
+                    label = "Atten.",
+                    display = "${viewModel.attenuation}%",
+                    value = viewModel.attenuation / 100f,
+                    range = 0f..1f,
+                    modifier = Modifier.weight(1f),
+                ) { viewModel.changeAttenuation((it * 100).roundToInt()) }
+            }
+        } else {
+            SliderRow(
+                label = "Volume",
+                display = "${(viewModel.volume * 100).roundToInt()}%",
+                value = viewModel.volume,
+                range = 0f..1f,
+            ) { viewModel.changeVolume(it) }
+            SliderRow(
+                label = "Squelch",
+                display = "${viewModel.squelch} dB",
+                value = viewModel.squelch.toFloat(),
+                range = -150f..0f,
+            ) { viewModel.changeSquelch(it.toInt()) }
+            SliderRow(
+                label = "Noise reduction",
+                display = "${viewModel.noiseReduction}%",
+                value = viewModel.noiseReduction / 100f,
+                range = 0f..1f,
+            ) { viewModel.changeNoiseReduction((it * 100).roundToInt()) }
+            SliderRow(
+                label = "Attenuation (audio filter)",
+                display = "${viewModel.attenuation}%",
+                value = viewModel.attenuation / 100f,
+                range = 0f..1f,
+            ) { viewModel.changeAttenuation((it * 100).roundToInt()) }
+        }
         ToggleRow("Noise blanker", viewModel.noiseBlanker) { viewModel.changeNoiseBlanker(it) }
-        SliderRow(
-            label = "Attenuation (audio filter)",
-            display = "${viewModel.attenuation}%",
-            value = viewModel.attenuation / 100f,
-            range = 0f..1f,
-        ) { viewModel.changeAttenuation((it * 100).roundToInt()) }
-
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL) "Manual gain" else "AGC auto",
@@ -970,20 +1005,40 @@ private fun LevelControls(
                 },
             )
         }
-        SliderRow(
-            label = "RF gain",
-            display = "${(viewModel.gain * 100).roundToInt()}%",
-            value = viewModel.gain,
-            range = 0.5f..2f,
-            enabled = viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL,
-        ) { viewModel.changeGain(it) }
+        if (twoColumn) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SliderRow(
+                    label = "RF gain",
+                    display = "${(viewModel.gain * 100).roundToInt()}%",
+                    value = viewModel.gain,
+                    range = 0.5f..2f,
+                    enabled = viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL,
+                    modifier = Modifier.weight(1f),
+                ) { viewModel.changeGain(it) }
+                SliderRow(
+                    label = "Waterfall gain",
+                    display = "${viewModel.displayOffsetDb.roundToInt()} dB",
+                    value = viewModel.displayOffsetDb,
+                    range = -24f..24f,
+                    modifier = Modifier.weight(1f),
+                ) { viewModel.changeDisplayOffset(it) }
+            }
+        } else {
+            SliderRow(
+                label = "RF gain",
+                display = "${(viewModel.gain * 100).roundToInt()}%",
+                value = viewModel.gain,
+                range = 0.5f..2f,
+                enabled = viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL,
+            ) { viewModel.changeGain(it) }
+            SliderRow(
+                label = "Waterfall gain",
+                display = "${viewModel.displayOffsetDb.roundToInt()} dB",
+                value = viewModel.displayOffsetDb,
+                range = -24f..24f,
+            ) { viewModel.changeDisplayOffset(it) }
+        }
         ToggleRow("Notch 50 Hz", viewModel.notch) { viewModel.changeNotch(it) }
-        SliderRow(
-            label = "Waterfall gain",
-            display = "${viewModel.displayOffsetDb.roundToInt()} dB",
-            value = viewModel.displayOffsetDb,
-            range = -24f..24f,
-        ) { viewModel.changeDisplayOffset(it) }
     }
 }
 
@@ -994,14 +1049,15 @@ private fun SliderRow(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onChange: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = RadioTextDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text(display, color = RadioText, fontSize = 11.sp, fontFamily = DigitalText.fontFamily)
+            Text(label, color = RadioTextDim, fontSize = 9.sp, modifier = Modifier.weight(1f))
+            Text(display, color = RadioText, fontSize = 9.sp, fontFamily = DigitalText.fontFamily)
         }
-        androidx.compose.material3.Slider(
+        CompactSlider(
             value = value,
             onValueChange = onChange,
             valueRange = range,
@@ -1109,14 +1165,6 @@ private fun CompactTuningRow(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TuningKnob(
-                frequency = viewModel.frequency,
-                stepHz = viewModel.stepHz,
-                fineTuning = fineTuning,
-                onTune = viewModel::tuneKnob,
-                onFinish = viewModel::finishKnob,
-                modifier = Modifier.size(180.dp),
-            )
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1143,6 +1191,14 @@ private fun CompactTuningRow(
                     TextButton(onClick = onDial) { Text("DIAL", color = RadioBlue) }
                 }
             }
+            TuningKnob(
+                frequency = viewModel.frequency,
+                stepHz = viewModel.stepHz,
+                fineTuning = fineTuning,
+                onTune = viewModel::tuneKnob,
+                onFinish = viewModel::finishKnob,
+                modifier = Modifier.size(180.dp),
+            )
         }
         Text(
             "Drag the knob or the waterfall; tap a frequency to tune. DIAL opens the full panel.",
@@ -1158,6 +1214,7 @@ private fun WaterfallControls(
     viewModel: ReceiverViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val twoColumn = LocalConfiguration.current.screenWidthDp >= 840
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -1165,28 +1222,53 @@ private fun WaterfallControls(
                 Brush.linearGradient(colors = listOf(Color(0xFF171E27), Color(0xFF0B0E13))),
             )
             .border(1.dp, RadioBorder, RoundedCornerShape(16.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         SectionHeader(title = "WATERFALL", subtitle = "Speed, contrast and gain", accent = RadioBlue)
-        SliderRow(
-            label = "Speed",
-            display = "%.2f×".format(viewModel.waterfallSpeed),
-            value = viewModel.waterfallSpeed,
-            range = 0.25f..2f,
-        ) { viewModel.updateWaterfallSpeed(it) }
-        SliderRow(
-            label = "Contrast",
-            display = "%.2f×".format(viewModel.waterfallContrast),
-            value = viewModel.waterfallContrast,
-            range = 0.5f..2f,
-        ) { viewModel.updateWaterfallContrast(it) }
-        SliderRow(
-            label = "Gain",
-            display = "${viewModel.displayOffsetDb.roundToInt()} dB",
-            value = viewModel.displayOffsetDb,
-            range = -24f..24f,
-        ) { viewModel.changeDisplayOffset(it) }
+        if (twoColumn) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SliderRow(
+                    label = "Speed",
+                    display = "%.2f×".format(viewModel.waterfallSpeed),
+                    value = viewModel.waterfallSpeed,
+                    range = 0.25f..2f,
+                    modifier = Modifier.weight(1f),
+                ) { viewModel.updateWaterfallSpeed(it) }
+                SliderRow(
+                    label = "Contrast",
+                    display = "%.2f×".format(viewModel.waterfallContrast),
+                    value = viewModel.waterfallContrast,
+                    range = 0.5f..2f,
+                    modifier = Modifier.weight(1f),
+                ) { viewModel.updateWaterfallContrast(it) }
+            }
+            SliderRow(
+                label = "Gain",
+                display = "${viewModel.displayOffsetDb.roundToInt()} dB",
+                value = viewModel.displayOffsetDb,
+                range = -24f..24f,
+            ) { viewModel.changeDisplayOffset(it) }
+        } else {
+            SliderRow(
+                label = "Speed",
+                display = "%.2f×".format(viewModel.waterfallSpeed),
+                value = viewModel.waterfallSpeed,
+                range = 0.25f..2f,
+            ) { viewModel.updateWaterfallSpeed(it) }
+            SliderRow(
+                label = "Contrast",
+                display = "%.2f×".format(viewModel.waterfallContrast),
+                value = viewModel.waterfallContrast,
+                range = 0.5f..2f,
+            ) { viewModel.updateWaterfallContrast(it) }
+            SliderRow(
+                label = "Gain",
+                display = "${viewModel.displayOffsetDb.roundToInt()} dB",
+                value = viewModel.displayOffsetDb,
+                range = -24f..24f,
+            ) { viewModel.changeDisplayOffset(it) }
+        }
     }
 }
 
