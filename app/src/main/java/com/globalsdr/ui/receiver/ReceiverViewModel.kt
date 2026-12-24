@@ -562,7 +562,9 @@ class ReceiverViewModel(
                     }
                 }
             }
-            launch { conn.currentFrequency.collect { frequency = it; syncActiveVfo() } }
+            launch { conn.currentFrequency.collect {
+                frequency = it; syncActiveVfo()
+            } }
             val bookmarkFlow = (conn as? OpenWebRxConnection)?.bookmarks
             if (bookmarkFlow != null) {
                 launch { bookmarkFlow.collect { _bookmarks.value = it } }

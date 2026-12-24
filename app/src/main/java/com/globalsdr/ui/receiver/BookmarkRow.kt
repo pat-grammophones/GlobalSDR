@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,11 @@ private val TriangleHeight = 5.dp
 private val PillHorizontalPadding = 6.dp
 private val MaxLabelWidth = 110.dp
 private val ChipWidth = 44.dp
+
+internal val BookmarkStripHeightDp = StripPadding * 2 + RowItemHeight * MAX_ROWS
+
+internal fun bookmarkStripHeightForRows(rows: Int): Dp =
+    StripPadding * 2 + RowItemHeight * rows.coerceIn(1, MAX_ROWS)
 
 private data class PlacedBookmark(
     val bookmark: ServerBookmark,
@@ -170,6 +176,9 @@ fun BookmarkRow(
     bandStartHz: Long,
     bandSpanHz: Long,
     onTune: (Long, DemodMode) -> Unit,
+    alignBottom: Boolean = false,
+    compactHeight: Boolean = false,
+    onHeightChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -229,8 +238,16 @@ fun BookmarkRow(
         }
     }
 
-    val stripHeight = StripPadding * 2 + RowItemHeight * MAX_ROWS
+    val actualRows = (layout.placed.maxOfOrNull { it.row }?.plus(1) ?: 1).coerceAtMost(MAX_ROWS)
+    val usedRows = if (compactHeight) actualRows else if (alignBottom) actualRows else MAX_ROWS
+    val rowOffset = if (compactHeight) 0.dp else if (alignBottom) RowItemHeight * (MAX_ROWS - usedRows) else 0.dp
+    val stripHeight = if (compactHeight) {
+        StripPadding * 2 + RowItemHeight * usedRows
+    } else BookmarkStripHeightDp
 
+    LaunchedEffect(compactHeight, usedRows) {
+        if (compactHeight) onHeightChanged(usedRows)
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -240,14 +257,16 @@ fun BookmarkRow(
     ) {
         layout.placed.forEach { item ->
             val leftPx = item.centerPx - item.pillWidthPx / 2f
-            val top = StripPadding + RowItemHeight * item.row
+            val top = StripPadding + rowOffset + RowItemHeight * item.row
             BookmarkPill(
                 text = item.text,
                 pillWidthPx = item.pillWidthPx,
                 modifier = Modifier
-                    .offset(x = leftPx.dp, y = top)
+                    .offset(x = with(density) { leftPx.toDp() }, y = top)
                     .combinedClickable(
-                        onClick = { onTune(item.bookmark.frequencyHz, item.bookmark.modulation) },
+                        onClick = {
+                            onTune(item.bookmark.frequencyHz, item.bookmark.modulation)
+                        },
                         onLongClick = { details = item.bookmark },
                     ),
             )
@@ -366,18 +385,23 @@ private fun BookmarkPill(
             shape = RoundedCornerShape(3.dp),
             modifier = Modifier.fillMaxWidth().height(LabelHeight),
         ) {
-            Text(
-                text = text,
-                color = LabelText,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                textAlign = TextAlign.Center,
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = PillHorizontalPadding, vertical = 2.dp),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = text,
+                    color = LabelText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.offset(y = (-3).dp),
+                )
+            }
         }
         Canvas(
             modifier = Modifier

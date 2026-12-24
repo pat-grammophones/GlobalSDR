@@ -50,6 +50,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -109,12 +110,12 @@ private enum class RadioTab { DIAL, BAND, FUNCTIONS, LEVEL, SCOPE }
 
 private fun formatFrequencyDigits(hz: Long): String {
     if (hz >= 1_000_000L) {
-        val mhz = hz / 1_000_000.0
-        val whole = mhz.toLong()
-        val frac = ((mhz - whole) * 100_000.0).toInt().coerceIn(0, 99_999)
-        val grouped = whole.toString().reversed().chunked(3).reversed().joinToString(".")
-        val f = frac.toString().padStart(5, '0')
-        return "$grouped.${f.substring(0, 3)}.${f.substring(3)}"
+        val wholeHz = hz / 1_000_000L
+        val fracHz = hz % 1_000_000L
+        val frac = (fracHz / 10L).toString().padStart(5, '0')
+        val grouped = wholeHz.toString().reversed().chunked(3).reversed()
+            .joinToString(".") { it.reversed() }
+        return "$grouped.${frac.substring(0, 3)}.${frac.substring(3)}"
     }
     return String.format(Locale.US, "%.1f", hz / 1000.0)
 }
@@ -529,7 +530,6 @@ private fun RadioBody(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
-    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val receivers by ServiceLocator.receiverRepository.receivers.collectAsStateWithLifecycle()
     val favoriteIds by ServiceLocator.receiverRepository.favorites.collectAsStateWithLifecycle()
     val favoriteReceivers = receivers.filter { it.id in favoriteIds }
@@ -560,13 +560,6 @@ private fun RadioBody(
             )
         }
 
-        BookmarkRow(
-                bookmarks = bookmarks,
-                bandStartHz = viewModel.waterfallFullStartHz,
-                bandSpanHz = viewModel.waterfallFullSpanHz,
-                onTune = { freq, mode -> viewModel.tune(freq, mode) },
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            )
         FavoritesRow(
             favorites = favoriteReceivers,
             bandStartHz = viewModel.waterfallFullStartHz,
@@ -1186,32 +1179,43 @@ private fun ScopeColumn(
 ) {
     val strings = LocalStrings.current
     val density = LocalDensity.current
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     var totalHeightPx by remember { mutableStateOf(0) }
     var headerHeightPx by remember { mutableStateOf(0) }
-    var rulerTopPx by remember { mutableStateOf(0f) }
+    var waterfallHeightPx by remember { mutableStateOf(0f) }
     var userAdjusted by remember { mutableStateOf(false) }
+    val dragStartHeightPx = remember { mutableFloatStateOf(0f) }
+    val dragAccumY = remember { mutableFloatStateOf(0f) }
     val spectrumDp = if (compact) 100.dp else 150.dp
     val rulerDp = 30.dp
-    val gapDp = 4.dp
+    val gapDp = 2.dp
     val minWaterfallDp = 80f
-    val waterfallTopPx = headerHeightPx.toFloat() + with(density) { (spectrumDp + gapDp).toPx() }
-    val minRulerTopPx = waterfallTopPx + with(density) { minWaterfallDp.dp.toPx() }
-    val maxRulerTopPx = if (totalHeightPx > 0) {
-        (totalHeightPx - with(density) { rulerDp.toPx() }).coerceAtLeast(minRulerTopPx)
-    } else minRulerTopPx
-    val defaultRulerTopPx = if (maxRulerTopPx > minRulerTopPx) {
-        minRulerTopPx + (maxRulerTopPx - minRulerTopPx) * 0.5f
-    } else minRulerTopPx
-    val currentRulerTopPx = if (userAdjusted) rulerTopPx else defaultRulerTopPx
-    val waterfallHeightPx = (currentRulerTopPx - waterfallTopPx)
-        .coerceIn(0f, (maxRulerTopPx - waterfallTopPx).coerceAtLeast(0f))
-    val waterfallHeightDp = (waterfallHeightPx / density.density).coerceIn(
+    val showBookmarkRow = bookmarks.isNotEmpty()
+    var bookmarkRows by remember { mutableIntStateOf(4) }
+    val bookmarkSlotDp = if (showBookmarkRow) bookmarkStripHeightForRows(bookmarkRows) else 0.dp
+    val bookmarkSlotPx = with(density) { bookmarkSlotDp.toPx() }
+    // The ruler sits directly above the waterfall; the waterfall grows downward
+    // from it, so dragging the ruler changes how much waterfall there is.
+    val waterfallTopPx = headerHeightPx.toFloat() +
+        with(density) { (spectrumDp + gapDp).toPx() } +
+        bookmarkSlotPx +
+        with(density) { rulerDp.toPx() }
+    val minWaterfallPx = with(density) { minWaterfallDp.dp.toPx() }
+    val maxWaterfallPx = (totalHeightPx - waterfallTopPx).coerceAtLeast(minWaterfallPx)
+    val defaultWaterfallPx =
+        if (maxWaterfallPx > minWaterfallPx) {
+            minWaterfallPx + (maxWaterfallPx - minWaterfallPx) * 0.5f
+        } else {
+            minWaterfallPx
+        }
+    val currentWaterfallPx = if (userAdjusted) waterfallHeightPx else defaultWaterfallPx
+    val currentWaterfallDp = (currentWaterfallPx / density.density).coerceIn(
         minWaterfallDp,
-        ((maxRulerTopPx - waterfallTopPx) / density.density).coerceAtLeast(minWaterfallDp),
+        (maxWaterfallPx / density.density).coerceAtLeast(minWaterfallDp),
     )
-    val currentRulerTopState by rememberUpdatedState(currentRulerTopPx)
-    val currentMinRulerTopPx by rememberUpdatedState(minRulerTopPx)
-    val currentMaxRulerTopPx by rememberUpdatedState(maxRulerTopPx)
+    val currentWaterfallState by rememberUpdatedState(currentWaterfallPx)
+    val currentMinWaterfallPx by rememberUpdatedState(minWaterfallPx)
+    val currentMaxWaterfallPx by rememberUpdatedState(maxWaterfallPx)
 
     Column(modifier.onSizeChanged { totalHeightPx = it.height }) {
         Row(
@@ -1247,8 +1251,48 @@ private fun ScopeColumn(
 
         Spacer(Modifier.height(gapDp))
 
+        if (showBookmarkRow) {
+            BookmarkRow(
+                bookmarks = bookmarks,
+                bandStartHz = viewModel.centerHz - viewModel.spanHz / 2,
+                bandSpanHz = viewModel.spanHz,
+                onTune = { freq, mode -> viewModel.tune(freq, mode) },
+                compactHeight = true,
+                onHeightChanged = { rows -> bookmarkRows = rows },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         Box(
-            Modifier.fillMaxWidth().height(waterfallHeightDp.dp),
+            Modifier.fillMaxWidth().height(rulerDp)
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = {
+                            dragStartHeightPx.floatValue = currentWaterfallState
+                            dragAccumY.floatValue = 0f
+                        },
+                        onDrag = { change, delta ->
+                            change.consume()
+                            dragAccumY.floatValue += delta.y
+                            waterfallHeightPx = (dragStartHeightPx.floatValue + dragAccumY.floatValue)
+                                .coerceIn(currentMinWaterfallPx, currentMaxWaterfallPx)
+                            userAdjusted = true
+                        },
+                        onDragEnd = { dragAccumY.floatValue = 0f },
+                        onDragCancel = { dragAccumY.floatValue = 0f },
+                    )
+                },
+        ) {
+            FrequencyRuler(
+                centerHz = viewModel.centerHz,
+                spanHz = viewModel.spanHz,
+                frequencyHz = viewModel.frequency,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        Box(
+            Modifier.fillMaxWidth().height(currentWaterfallDp.dp),
         ) {
             WaterfallCanvas(
                 viewModel = viewModel,
@@ -1270,26 +1314,6 @@ private fun ScopeColumn(
                 filterBandwidthHz = viewModel.filterBandwidthHz,
                 onBandwidthChange = { viewModel.setFilterBandwidth(it) },
                 onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        Box(
-            Modifier.fillMaxWidth().height(rulerDp)
-                .pointerInput(Unit) {
-                    detectDragGestures { change, delta ->
-                        change.consume()
-                        val newTop = (currentRulerTopState + delta.y)
-                            .coerceIn(currentMinRulerTopPx, currentMaxRulerTopPx)
-                        rulerTopPx = newTop
-                        userAdjusted = true
-                    }
-                },
-        ) {
-            FrequencyRuler(
-                centerHz = viewModel.centerHz,
-                spanHz = viewModel.spanHz,
-                frequencyHz = viewModel.frequency,
                 modifier = Modifier.fillMaxSize(),
             )
         }
