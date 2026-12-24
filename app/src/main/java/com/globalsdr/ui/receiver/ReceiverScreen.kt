@@ -82,7 +82,9 @@ import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.R
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.FilterBandwidth
+import com.globalsdr.ServiceLocator
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.ServerBookmark
 import com.globalsdr.ui.theme.PhysicalButton
 import com.globalsdr.ui.theme.RadioAmber
 import com.globalsdr.ui.theme.RadioAmberHot
@@ -485,6 +487,32 @@ private fun RadioBottomNav(
 }
 
 @Composable
+private fun FavoritesRow(
+    favorites: List<SdrReceiver>,
+    bandStartHz: Long,
+    bandSpanHz: Long,
+    onTune: (Long, DemodMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (favorites.isEmpty()) return
+    BookmarkRow(
+        bookmarks = favorites.map { f ->
+            ServerBookmark(
+                frequencyHz = f.defaultFrequencyHz ?: 0L,
+                modulation = f.defaultMode ?: DemodMode.WFM,
+                name = f.name + " " + "%.1f".format((f.defaultFrequencyHz ?: 0L) / 1_000_000.0),
+                description = "",
+                underlying = "",
+            )
+        },
+        bandStartHz = bandStartHz,
+        bandSpanHz = bandSpanHz,
+        onTune = onTune,
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun RadioBody(
     viewModel: ReceiverViewModel,
     receiver: SdrReceiver,
@@ -502,6 +530,9 @@ private fun RadioBody(
 ) {
     val strings = LocalStrings.current
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val receivers by ServiceLocator.receiverRepository.receivers.collectAsStateWithLifecycle()
+    val favoriteIds by ServiceLocator.receiverRepository.favorites.collectAsStateWithLifecycle()
+    val favoriteReceivers = receivers.filter { it.id in favoriteIds }
     Column(modifier.fillMaxSize()) {
         FrequencyHeader(viewModel = viewModel, receiver = receiver, compact = compact)
 
@@ -536,6 +567,13 @@ private fun RadioBody(
                 onTune = { freq, mode -> viewModel.tune(freq, mode) },
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             )
+        FavoritesRow(
+            favorites = favoriteReceivers,
+            bandStartHz = viewModel.waterfallFullStartHz,
+            bandSpanHz = viewModel.waterfallFullSpanHz,
+            onTune = { freq, mode -> viewModel.tune(freq, mode) },
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
             if (compact) {
             Column(Modifier.weight(1f)) {
                 ScopeColumn(
