@@ -54,7 +54,17 @@ class SdrAudioService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(becomingNoisyReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(becomingNoisyReceiver, filter)
+        }
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(becomingNoisyReceiver)
+        super.onDestroy()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = null
@@ -219,14 +229,14 @@ class SdrAudioService : MediaSessionService() {
             .addAction(
                 0,
                 if (playing) "Pause" else "Play",
-                android.app.PendingIntent.getActivity(
+                android.app.PendingIntent.getService(
                     this, 1, pauseIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
             .addAction(
                 0,
                 "Stop",
-                android.app.PendingIntent.getActivity(
+                android.app.PendingIntent.getService(
                     this, 2, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )

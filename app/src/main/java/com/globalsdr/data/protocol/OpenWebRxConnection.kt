@@ -219,7 +219,8 @@ class OpenWebRxConnection(
         "lsb" -> DemodMode.LSB
         "usb" -> DemodMode.USB
         "cw" -> DemodMode.CW
-        "nfm", "fm" -> DemodMode.FM
+        "nfm" -> DemodMode.NFM
+        "fm" -> DemodMode.FM
         else -> DemodMode.USB
     }
 

@@ -118,11 +118,12 @@ class ReceiverRepository(
         host: String,
         port: Int,
         protocol: SdrProtocol,
+        scheme: String = "http",
         frequencyHz: Long? = null,
         mode: DemodMode? = null,
         squelch: Int? = null,
     ): SdrReceiver = withContext(Dispatchers.IO) {
-        val url = "http://$host:$port/"
+        val url = "${scheme.lowercase()}://$host:$port/"
         val existing = _receivers.value.firstOrNull { it.urlHash == ReceiverUrl.hash(url) }
         val receiver = if (existing != null) {
             existing.copy(name = name.ifEmpty { existing.name }, source = "user", online = false, squelch = squelch ?: existing.squelch)
@@ -191,7 +192,15 @@ class ReceiverRepository(
         if (receiver.lat == null || receiver.lon == null) return all.filter { it.online }.take(limit)
         return all
             .filter { it.online && it.urlHash != receiver.urlHash }
-            .map { it to distanceKm(receiver.lat!!, receiver.lon!!, it.lat!!, it.lon!!) }
+            .mapNotNull { alternative ->
+                val lat = alternative.lat
+                val lon = alternative.lon
+                if (lat != null && lon != null) {
+                    alternative to distanceKm(receiver.lat!!, receiver.lon!!, lat, lon)
+                } else {
+                    null
+                }
+            }
             .filter { it.second <= maxRadiusKm }
             .sortedBy { it.second }
             .take(limit)

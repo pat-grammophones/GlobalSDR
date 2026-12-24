@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.globalsdr.data.receiver.ReceiverRepository
 import com.globalsdr.data.receiver.ShareLinkParser
-import com.globalsdr.domain.model.ReceiverUrl
 import com.globalsdr.ui.GlobalSdrNavHost
 import com.globalsdr.ui.theme.GlobalSdrTheme
 import kotlinx.coroutines.CoroutineScope
@@ -54,11 +53,12 @@ class MainActivity : ComponentActivity() {
                 host = target.host,
                 port = target.port,
                 protocol = target.protocol,
+                scheme = target.scheme,
                 frequencyHz = target.frequencyHz,
                 mode = target.mode,
                 squelch = target.squelch,
             )
-            repo.setLastReceiver(ReceiverUrl.hash("http://${target.host}:${target.port}/"))
+            repo.setLastReceiver(receiver.urlHash)
         }
     }
 }
