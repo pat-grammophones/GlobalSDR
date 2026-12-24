@@ -532,6 +532,13 @@ private fun RadioBody(
                     viewModel = viewModel,
                     compact = true,
                     fineTuning = fineTuning,
+                    modifier = Modifier.weight(1f),
+                )
+                LevelSliders(
+                    viewModel = viewModel,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
             CompactTuningRow(
@@ -543,15 +550,6 @@ private fun RadioBody(
         } else {
             Row(Modifier.weight(1f)) {
                 Column(
-                    Modifier.width(320.dp)
-                        .padding(12.dp)
-                        .fillMaxHeight(),
-                ) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        LevelPanel(viewModel = viewModel, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-                Column(
                     Modifier.weight(1f)
                         .padding(vertical = 12.dp)
                         .fillMaxHeight(),
@@ -561,6 +559,12 @@ private fun RadioBody(
                         compact = false,
                         fineTuning = fineTuning,
                         modifier = Modifier.weight(1f),
+                    )
+                    LevelSliders(
+                        viewModel = viewModel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                     WaterfallControls(viewModel, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 }
@@ -909,49 +913,13 @@ private fun DialPanel(
 }
 
 @Composable
-private fun LevelPanel(
-    viewModel: ReceiverViewModel,
-    modifier: Modifier = Modifier,
-) {
-    val strings = LocalStrings.current
-    Column(modifier.fillMaxWidth()) {
-        SectionHeader(title = strings[StringKey.Levels], subtitle = strings[StringKey.AudioSection], accent = RadioGreen)
-        Spacer(Modifier.height(10.dp))
-        LevelControls(viewModel, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(strings[StringKey.PeakHeading], color = RadioTextDim, fontSize = 9.sp, letterSpacing = 1.sp)
-                Text(strings[StringKey.PeakDbValue].format(viewModel.peakDb), color = RadioText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(strings[StringKey.Status], color = RadioTextDim, fontSize = 9.sp, letterSpacing = 1.sp)
-                Text(
-                    text = if (viewModel.state == ConnectionState.STREAMING) strings[StringKey.ConnectionOnline] else strings[StringKey.ConnectionOffline],
-                    color = if (viewModel.state == ConnectionState.STREAMING) RadioGreen else RadioRed,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        Text(
-            strings[StringKey.RxOnly],
-            color = RadioGreen,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-    }
-}
-
-@Composable
 private fun LevelControls(
     viewModel: ReceiverViewModel,
     modifier: Modifier = Modifier,
+    twoColumn: Boolean = true,
+    showWaterfallGain: Boolean = true,
 ) {
     val strings = LocalStrings.current
-    val twoColumn = LocalConfiguration.current.screenWidthDp >= 840
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (twoColumn) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1033,22 +1001,38 @@ private fun LevelControls(
                 },
             )
         }
-        if (twoColumn) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showWaterfallGain) {
+            if (twoColumn) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SliderRow(
+                        label = strings[StringKey.RfGain],
+                        display = "${(viewModel.gain * 100).roundToInt()}%",
+                        value = viewModel.gain,
+                        range = 0.5f..2f,
+                        enabled = viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL,
+                        modifier = Modifier.weight(1f),
+                    ) { viewModel.changeGain(it) }
+                    SliderRow(
+                        label = strings[StringKey.WaterfallGain],
+                        display = strings[StringKey.Db].format(viewModel.displayOffsetDb.roundToInt()),
+                        value = viewModel.displayOffsetDb,
+                        range = -24f..24f,
+                        modifier = Modifier.weight(1f),
+                    ) { viewModel.changeDisplayOffset(it) }
+                }
+            } else {
                 SliderRow(
                     label = strings[StringKey.RfGain],
                     display = "${(viewModel.gain * 100).roundToInt()}%",
                     value = viewModel.gain,
                     range = 0.5f..2f,
                     enabled = viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL,
-                    modifier = Modifier.weight(1f),
                 ) { viewModel.changeGain(it) }
                 SliderRow(
                     label = strings[StringKey.WaterfallGain],
                     display = strings[StringKey.Db].format(viewModel.displayOffsetDb.roundToInt()),
                     value = viewModel.displayOffsetDb,
                     range = -24f..24f,
-                    modifier = Modifier.weight(1f),
                 ) { viewModel.changeDisplayOffset(it) }
             }
         } else {
@@ -1059,14 +1043,53 @@ private fun LevelControls(
                 range = 0.5f..2f,
                 enabled = viewModel.gainMode == com.globalsdr.audio.GainMode.MANUAL,
             ) { viewModel.changeGain(it) }
-            SliderRow(
-                label = strings[StringKey.WaterfallGain],
-                display = strings[StringKey.Db].format(viewModel.displayOffsetDb.roundToInt()),
-                value = viewModel.displayOffsetDb,
-                range = -24f..24f,
-            ) { viewModel.changeDisplayOffset(it) }
         }
         ToggleRow(strings[StringKey.Notch], viewModel.notch) { viewModel.changeNotch(it) }
+    }
+}
+
+@Composable
+private fun LevelSliders(
+    viewModel: ReceiverViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalStrings.current
+    val streaming = viewModel.state == ConnectionState.STREAMING
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(RadioPanelLow)
+            .border(1.dp, RadioBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                strings[StringKey.Levels],
+                color = RadioGreen,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                strings[StringKey.PeakDbValue].format(viewModel.peakDb),
+                color = RadioTextDim,
+                fontSize = 9.sp,
+            )
+            Text(
+                text = if (streaming) strings[StringKey.ConnectionOnline] else strings[StringKey.ConnectionOffline],
+                color = if (streaming) RadioGreen else RadioRed,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        LevelControls(
+            viewModel = viewModel,
+            modifier = Modifier.fillMaxWidth(),
+            twoColumn = true,
+            showWaterfallGain = false,
+        )
     }
 }
 
