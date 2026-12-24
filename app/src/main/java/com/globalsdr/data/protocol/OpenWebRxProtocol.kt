@@ -7,6 +7,7 @@ import android.util.Log
 import com.globalsdr.BuildConfig
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.FilterBandwidth
+import com.globalsdr.domain.model.ServerBookmark
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.json.JSONObject
@@ -14,6 +15,45 @@ import org.json.JSONObject
 object OpenWebRxProtocol {
     /** Audio rate the app asks OpenWebRX for; decoded audio is always this rate. */
     const val OWRX_AUDIO_RATE = 48_000
+
+    fun parseMode(value: String): DemodMode = when (value.lowercase()) {
+        "am" -> DemodMode.AM
+        "lsb" -> DemodMode.LSB
+        "usb" -> DemodMode.USB
+        "cw" -> DemodMode.CW
+        "nfm" -> DemodMode.NFM
+        "fm" -> DemodMode.FM
+        "wfm" -> DemodMode.WFM
+        else -> DemodMode.USB
+    }
+
+    /**
+     * Parses the server's {"type":"bookmarks","value":[...]} payload.
+     * Returns null when the payload is not a bookmarks array so the caller can
+     * ignore it; individual entries without a usable frequency/name are skipped.
+     */
+    fun parseBookmarks(root: JSONObject): List<ServerBookmark>? {
+        val arr = root.optJSONArray("value") ?: return null
+        val out = ArrayList<ServerBookmark>(arr.length())
+        for (i in 0 until arr.length()) {
+            val b = arr.optJSONObject(i) ?: continue
+            val freq = b.optLong("frequency", 0L)
+            if (freq <= 0L) continue
+            val name = b.optString("name").ifEmpty { b.optString("description") }
+            if (name.isEmpty()) continue
+            out.add(
+                ServerBookmark(
+                    frequencyHz = freq,
+                    modulation = parseMode(b.optString("modulation", "am")),
+                    name = name,
+                    description = b.optString("description"),
+                    underlying = b.optString("underlying"),
+                    scannable = b.optBoolean("scannable", false),
+                ),
+            )
+        }
+        return out
+    }
 
     private val imaIndexTable = intArrayOf(
         -1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8,

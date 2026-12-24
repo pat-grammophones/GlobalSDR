@@ -8,6 +8,7 @@ import com.globalsdr.domain.model.SdrProtocol
 import com.globalsdr.diagnostics.SpikeJournal
 import com.globalsdr.diagnostics.SystemDiagnostics
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.ServerBookmark
 import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.domain.model.WaterfallFrame
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,8 @@ class OpenWebRxConnection(
     private val hdAudioDecoder = OpenWebRxProtocol.AdpcmStreamDecoder()
     private val _decoders = MutableStateFlow<List<String>>(emptyList())
     val decoders: StateFlow<List<String>> = _decoders.asStateFlow()
+    private val _bookmarks = MutableStateFlow<List<ServerBookmark>>(emptyList())
+    val bookmarks: StateFlow<List<ServerBookmark>> = _bookmarks.asStateFlow()
 
     /**
      * OpenWebRX tunes within [centerFreq] ± [sampleRate]/2; the web client
@@ -169,7 +172,7 @@ class OpenWebRxConnection(
                         Log.w("Tuning", "start $start outside $startRange, using $startHz")
                     }
                     setCurrentFrequency(startHz)
-                    setDemodMode(parseMode(config.optString("start_mod", "usb")))
+                    setDemodMode(OpenWebRxProtocol.parseMode(config.optString("start_mod", "usb")))
                     // Send the "start" action before flipping started, otherwise
                     // the server never begins streaming and only emits a partial frame.
                     sendTune(startHz, demodMode.value, tuneBandwidth(demodMode.value))
@@ -185,6 +188,11 @@ class OpenWebRxConnection(
                         _decoders.value = (_decoders.value + m).distinct()
                     }
                 }
+            }
+            "bookmarks" -> {
+                val parsed = OpenWebRxProtocol.parseBookmarks(root) ?: return
+                _bookmarks.value = parsed
+                Log.d("Bookmarks", "n=${parsed.size}")
             }
             "features" -> {
                 val features = root.optJSONObject("value") ?: return
@@ -311,15 +319,6 @@ class OpenWebRxConnection(
             }
         }
         _decoders.value = names.distinct()
-    }
-
-    private fun parseMode(value: String): DemodMode = when (value.lowercase()) {
-        "am" -> DemodMode.AM
-        "lsb" -> DemodMode.LSB
-        "usb" -> DemodMode.USB
-        "cw" -> DemodMode.CW
-        "nfm", "fm" -> DemodMode.FM
-        else -> DemodMode.USB
     }
 
     private fun wsUrl(receiver: SdrReceiver, path: String): String {

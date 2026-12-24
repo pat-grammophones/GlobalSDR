@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -500,6 +501,7 @@ private fun RadioBody(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     Column(modifier.fillMaxSize()) {
         FrequencyHeader(viewModel = viewModel, receiver = receiver, compact = compact)
 
@@ -527,7 +529,14 @@ private fun RadioBody(
             )
         }
 
-        if (compact) {
+        BookmarkRow(
+                bookmarks = bookmarks,
+                bandStartHz = viewModel.waterfallFullStartHz,
+                bandSpanHz = viewModel.waterfallFullSpanHz,
+                onTune = { freq, mode -> viewModel.tune(freq, mode) },
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+            if (compact) {
             Column(Modifier.weight(1f)) {
                 ScopeColumn(
                     viewModel = viewModel,

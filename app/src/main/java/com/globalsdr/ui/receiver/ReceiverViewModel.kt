@@ -22,6 +22,7 @@ import com.globalsdr.audio.PlaybackEngine
 import com.globalsdr.data.frequency.FrequencyEntry
 import com.globalsdr.data.frequency.FrequencyRepository
 import com.globalsdr.data.receiver.ReceiverRepository
+import com.globalsdr.data.protocol.OpenWebRxConnection
 import com.globalsdr.data.protocol.SdrConnection
 import com.globalsdr.data.protocol.SdrConnectionException
 import com.globalsdr.data.protocol.WaterfallPalette
@@ -29,10 +30,14 @@ import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.FilterBandwidth
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.ServerBookmark
 import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.data.protocol.ConnectToReceiver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -278,6 +283,9 @@ class ReceiverViewModel(
         private set
     var waterfallFullSpanHz by mutableStateOf(0L)
         private set
+
+    private val _bookmarks = MutableStateFlow<List<ServerBookmark>>(emptyList())
+    val bookmarks: StateFlow<List<ServerBookmark>> = _bookmarks.asStateFlow()
     private var displayInitialized = false
     private var waterfallRowCounter = 0
     private var pendingBand: BandPreset? = null
@@ -416,6 +424,7 @@ class ReceiverViewModel(
         connection?.let { runCatching { it.disconnect() } }
         val conn = connect.connect(target)
         connection = conn
+        _bookmarks.value = emptyList()
         target.squelch?.let { conn.setSquelch(it) }
         if (target.protocol != com.globalsdr.domain.model.SdrProtocol.WEBSDR) {
             playback.attach(conn)
@@ -554,6 +563,10 @@ class ReceiverViewModel(
                 }
             }
             launch { conn.currentFrequency.collect { frequency = it; syncActiveVfo() } }
+            val bookmarkFlow = (conn as? OpenWebRxConnection)?.bookmarks
+            if (bookmarkFlow != null) {
+                launch { bookmarkFlow.collect { _bookmarks.value = it } }
+            }
             launch { conn.demodMode.collect { newMode ->
                     if (newMode != mode) {
                         // The server changed mode: reset the manual filter.
@@ -900,6 +913,7 @@ class ReceiverViewModel(
         connection = null
         collectionJob?.cancel()
         collectionJob = null
+        _bookmarks.value = emptyList()
         state = ConnectionState.DISCONNECTED
         viewModelScope.launch {
             conn?.let { runCatching { it.disconnect() } }

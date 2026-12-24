@@ -7,6 +7,16 @@ enum class SdrProtocol { KIWI, OPENWEBRX, WEBSDR, WEB888, FMDX }
 
 enum class DemodMode { AM, LSB, USB, CW, FM, NFM, WFM }
 
+/** A bookmark/frequency marker published by an OpenWebRX server over /ws/. */
+data class ServerBookmark(
+    val frequencyHz: Long,
+    val modulation: DemodMode,
+    val name: String,
+    val description: String,
+    val underlying: String,
+    val scannable: Boolean = false,
+)
+
 enum class Band { HF, VHF, UHF, FM }
 
 enum class ConnectionState {
