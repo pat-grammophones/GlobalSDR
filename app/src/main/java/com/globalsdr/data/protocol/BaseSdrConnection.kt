@@ -8,8 +8,15 @@ import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.domain.model.WaterfallFrame
+import android.util.Log
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +24,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -60,6 +69,7 @@ abstract class BaseSdrConnection(
     override val spectrumFrames: Flow<SpectrumFrame> = _spectrum.asSharedFlow()
 
     protected fun emitSpectrumFrame(frame: SpectrumFrame) {
+        lastFrameAt.set(System.currentTimeMillis())
         _spectrum.tryEmit(frame)
     }
 
@@ -80,6 +90,8 @@ abstract class BaseSdrConnection(
     @Volatile private var closing = false
     private val timestamp = System.currentTimeMillis()
     private val frameCounter = java.util.concurrent.atomic.AtomicLong()
+    private val lastFrameAt = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+    private var streamJob: Job? = null
 
     /** Monotonic frame number shared by spectrum and waterfall frames of one connection. */
     protected fun nextFrameNumber(): Long = frameCounter.incrementAndGet()
@@ -100,6 +112,7 @@ abstract class BaseSdrConnection(
 
     /** Call once the receiver is actually producing audio/spectrum. */
     protected fun markReady() {
+        lastFrameAt.set(System.currentTimeMillis())
         if (!ready.isCompleted) ready.complete(Unit)
     }
 
@@ -146,6 +159,7 @@ abstract class BaseSdrConnection(
         ready = CompletableDeferred()
         audioOpened.cancel()
         waterfallOpened.cancel()
+        streamJob = startStreamWatchdog()
         val audioOpen = CompletableDeferred<Unit>()
         val waterOpen = CompletableDeferred<Unit>()
         // Replace the listener deferreds by using the fields above through a
@@ -203,6 +217,8 @@ abstract class BaseSdrConnection(
 
     override suspend fun disconnect() {
         closing = true
+        streamJob?.cancel()
+        streamJob = null
         closeSockets()
         _connectionState.value = ConnectionState.DISCONNECTED
     }
@@ -245,11 +261,38 @@ abstract class BaseSdrConnection(
         waterfallSocket = null
     }
 
+    private companion object {
+        private const val STREAM_POLL_MS = 5_000L
+        private const val STREAM_STALL_MS = 20_000L
+    }
+
+    /**
+     * Detects a half-open stream: if the socket stays open but no audio or
+     * spectrum frame arrives for [STREAM_STALL_MS], fail the connection so the
+     * caller can reconnect instead of showing a frozen, silent receiver.
+     */
+    private fun startStreamWatchdog(): Job {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        return scope.launch {
+            while (isActive) {
+                delay(STREAM_POLL_MS)
+                if (!closing && System.currentTimeMillis() - lastFrameAt.get() > STREAM_STALL_MS) {
+                    Log.w("Stream", "no frames for ${STREAM_STALL_MS / 1000}s, failing connection")
+                    failWith(IOException("Stream stalled"))
+                    closeSockets()
+                    return@launch
+                }
+            }
+        }
+    }
+
     protected fun emitAudio(bytes: ByteArray) {
+        lastFrameAt.set(System.currentTimeMillis())
         _audio.tryEmit(bytes)
     }
 
     protected fun emitWaterfall(frame: WaterfallFrame) {
+        lastFrameAt.set(System.currentTimeMillis())
         _waterfall.tryEmit(frame)
     }
 
