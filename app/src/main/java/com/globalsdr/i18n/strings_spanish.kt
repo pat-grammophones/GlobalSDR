@@ -213,4 +213,8 @@ internal val spanishStrings: Map<StringKey, String> = mapOf(
     StringKey.StatusRx to "RX",
     StringKey.StatusAudio to "AUDIO",
     StringKey.StatusWeb to "WEB",
+    StringKey.SearchServers to "Buscar servidores",
+    StringKey.NoServer to "Ningún servidor seleccionado",
+    StringKey.EmptyHint to "Busca un servidor SDR para escuchar.",
+    StringKey.Radio to "Radio",
 )

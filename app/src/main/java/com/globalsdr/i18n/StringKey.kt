@@ -210,4 +210,8 @@ enum class StringKey {
     StatusRx,
     StatusAudio,
     StatusWeb,
+    SearchServers,
+    NoServer,
+    EmptyHint,
+    Radio,
 }

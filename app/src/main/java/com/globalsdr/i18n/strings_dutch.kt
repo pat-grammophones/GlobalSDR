@@ -213,4 +213,8 @@ internal val dutchStrings: Map<StringKey, String> = mapOf(
     StringKey.StatusRx to "RX",
     StringKey.StatusAudio to "AUDIO",
     StringKey.StatusWeb to "WEB",
+    StringKey.SearchServers to "Zoek servers",
+    StringKey.NoServer to "Geen server geselecteerd",
+    StringKey.EmptyHint to "Zoek een SDR-server om te luisteren.",
+    StringKey.Radio to "Radio",
 )

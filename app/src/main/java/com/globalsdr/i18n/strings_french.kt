@@ -213,4 +213,8 @@ internal val frenchStrings: Map<StringKey, String> = mapOf(
     StringKey.StatusRx to "RX",
     StringKey.StatusAudio to "AUDIO",
     StringKey.StatusWeb to "WEB",
+    StringKey.SearchServers to "Rechercher des serveurs",
+    StringKey.NoServer to "Aucun serveur sélectionné",
+    StringKey.EmptyHint to "Recherchez un serveur SDR pour écouter.",
+    StringKey.Radio to "Radio",
 )
