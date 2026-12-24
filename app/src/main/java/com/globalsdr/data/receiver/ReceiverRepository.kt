@@ -40,6 +40,8 @@ class ReceiverRepository(
     private val _favorites = MutableStateFlow(loadFavorites())
     val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
 
+    fun lastRefreshMillis(): Long = prefs.getLong(LAST_REFRESH, 0L)
+
     suspend fun refresh(force: Boolean = false): Result<List<SdrReceiver>> = withContext(Dispatchers.IO) {
         val last = prefs.getLong(LAST_REFRESH, 0L)
         val existing = _receivers.value

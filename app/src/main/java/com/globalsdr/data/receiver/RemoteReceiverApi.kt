@@ -215,6 +215,10 @@ class RemoteReceiverApi(
                     band = bandFromUrl(url),
                     swVersion = item.optString("version").ifEmpty { null },
                     source = "receiverbook",
+                    hardware = item.optString("hardware").ifEmpty { parent.optString("hardware") }.ifEmpty { null },
+                    frequencyRanges = item.optString("bands").ifEmpty { parent.optString("bands") }.ifEmpty { null },
+                    callsign = item.optString("callsign").ifEmpty { null },
+                    description = item.optString("description").ifEmpty { null },
                 )
             }
         }
@@ -314,6 +318,10 @@ class RemoteReceiverApi(
             band = band,
             swVersion = sw.ifEmpty { null },
             source = source,
+            hardware = item.optString("sdr_hw").ifEmpty { item.optString("hardware") }.ifEmpty { null },
+            frequencyRanges = item.optString("bands").ifEmpty { item.optString("frequency_ranges") }.ifEmpty { null },
+            callsign = item.optString("callsign").ifEmpty { null },
+            description = item.optString("description").ifEmpty { null },
         )
     }
 }

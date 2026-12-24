@@ -43,6 +43,7 @@ class MapViewModel(
     val lastRefresh = MutableStateFlow(0L)
 
     init {
+        lastRefresh.value = repository.lastRefreshMillis()
         viewModelScope.launch {
             repository.initialize()
             discover.refresh()
@@ -51,8 +52,11 @@ class MapViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            lastRefresh.value = System.currentTimeMillis()
-            discover.refresh(force = true)
+            val before = repository.lastRefreshMillis()
+            val result = discover.refresh(force = true)
+            if (result.isSuccess && repository.lastRefreshMillis() > before) {
+                lastRefresh.value = repository.lastRefreshMillis()
+            }
         }
     }
 

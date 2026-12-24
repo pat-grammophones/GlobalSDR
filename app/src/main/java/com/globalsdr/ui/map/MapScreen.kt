@@ -11,8 +11,11 @@ import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.util.Log
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,12 +26,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -49,15 +56,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.globalsdr.R
 import com.globalsdr.ServiceLocator
 import com.globalsdr.i18n.LocalStrings
 import com.globalsdr.i18n.StringKey
 import com.globalsdr.i18n.Strings
+import com.globalsdr.ui.receiver.RadioEmptyScreen
 import com.globalsdr.ui.settings.PreferencesDialog
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
@@ -72,6 +86,7 @@ import com.globalsdr.domain.model.SdrProtocol
 import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.ui.map.MapViewModel
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -100,8 +115,10 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         MapViewModel(ServiceLocator.discoverReceivers, ServiceLocator.receiverRepository)
     }
     val receivers by viewModel.filtered.collectAsStateWithLifecycle()
+    val allReceivers by viewModel.receivers.collectAsStateWithLifecycle()
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val favorites by ServiceLocator.receiverRepository.favorites.collectAsStateWithLifecycle()
+    val lastRefresh by viewModel.lastRefresh.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showList by remember { mutableStateOf(false) }
     var favoritesOnly by remember { mutableStateOf(false) }
@@ -125,6 +142,14 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
             if (onlineOverrides.containsKey(r.url)) r.copy(online = onlineOverrides.getValue(r.url)) else r
         }
     }
+    var query by remember { mutableStateOf("") }
+    var countryFilter by remember { mutableStateOf<String?>(null) }
+    var statusFilter by remember { mutableStateOf(0) }
+    var sortBy by remember { mutableStateOf(0) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var countryMenu by remember { mutableStateOf(false) }
+    var statusMenu by remember { mutableStateOf(false) }
+    var selectedReceiver by remember { mutableStateOf<SdrReceiver?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -150,8 +175,46 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         }
     }
 
-    LaunchedEffect(receivers) {
-        currentReceivers = receivers
+    val countries = remember(displayReceivers) {
+        displayReceivers.mapNotNull { it.country }.distinct().sorted()
+    }
+    val visible = remember(
+        displayReceivers, location, hasLocation, favorites, favoritesOnly,
+        query, countryFilter, statusFilter, sortBy,
+    ) {
+        var list = if (favoritesOnly) displayReceivers.filter { it.urlHash in favorites } else displayReceivers
+        val q = query.trim().lowercase()
+        if (q.isNotEmpty()) {
+            list = list.filter {
+                it.name.lowercase().contains(q) ||
+                    it.host.lowercase().contains(q) ||
+                    it.city?.lowercase()?.contains(q) == true ||
+                    it.country?.lowercase()?.contains(q) == true
+            }
+        }
+        countryFilter?.let { country ->
+            list = list.filter { it.country.equals(country, ignoreCase = true) }
+        }
+        list = when (statusFilter) {
+            1 -> list.filter { it.online }
+            2 -> list.filter { !it.online }
+            else -> list
+        }
+        val currentLocation = location
+        if (hasLocation && currentLocation != null) {
+            val (lat, lon) = currentLocation
+            list.sortedBy { distanceMeters(lat, lon, it.lat, it.lon) }
+        } else {
+            when (sortBy) {
+                1 -> list.sortedWith(compareBy({ it.country.orEmpty().lowercase() }, { it.name.lowercase() }))
+                2 -> list.sortedWith(compareBy({ if (it.online) 0 else 1 }, { it.name.lowercase() }))
+                else -> list.sortedBy { it.name.lowercase() }
+            }
+        }
+    }
+
+    LaunchedEffect(displayReceivers) {
+        currentReceivers = displayReceivers
     }
 
     // Probe receivers in the background so marker colour reflects whether they
@@ -180,9 +243,11 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         }
     }
 
-    LaunchedEffect(displayReceivers, map, styleReady) {
+    LaunchedEffect(visible, selectedReceiver?.id, map, styleReady) {
         if (styleReady) {
-            map?.style?.let { style -> renderReceivers(style, map, displayReceivers, onOpenReceiver) }
+            map?.style?.let { style ->
+                renderReceivers(style, map, visible, onOpenReceiver, selectedReceiver?.id)
+            }
         }
     }
 
@@ -197,10 +262,19 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                     val zoom = maxOf(currentMap.cameraPosition.zoom.toDouble() + 1.0, 2.0)
                     currentMap.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, zoom), 300)
                 } else {
-                    tap.receiver?.let(onOpenReceiver)
+                    tap.receiver?.let { selectedReceiver = it }
                 }
                 true
             }
+        }
+    }
+
+    // Refresh on a slow cadence so markers stay current without hammering the
+    // directory servers; the repository also caches its own results.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30 * 60_000L)
+            viewModel.refresh()
         }
     }
 
@@ -212,31 +286,38 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         if (!styleReady) return@LaunchedEffect
         delay(2000)
         val style = currentMap.style ?: return@LaunchedEffect
-        renderReceivers(style, currentMap, displayReceivers, onOpenReceiver)
+        renderReceivers(style, currentMap, visible, onOpenReceiver, selectedReceiver?.id)
         if (!cameraInitialized) {
             cameraInitialized = true
-            currentMap.moveCamera(
-                CameraUpdateFactory.newLatLngZoom(LatLng(20.0, 10.0), 2.0),
-            )
-            Log.d("MapTap", "camera=${currentMap.cameraPosition.zoom} ${currentMap.cameraPosition.target}")
+            val points = visible.mapNotNull { r ->
+                if (r.lat != null && r.lon != null) LatLng(r.lat!!, r.lon!!) else null
+            }
+            if (points.size >= 2) {
+                val boundsBuilder = LatLngBounds.Builder()
+                points.forEach { boundsBuilder.include(it) }
+                val bounds = boundsBuilder.build()
+                currentMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 80), 800)
+            } else if (points.size == 1) {
+                currentMap.animateCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 6.0), 800)
+            } else {
+                currentMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(20.0, 10.0), 2.0))
+            }
+            Log.d("MapTap", "camera points=${points.size} zoom=${currentMap.cameraPosition.zoom}")
         }
-    }
-
-    val visible = remember(displayReceivers, location, hasLocation, favorites, favoritesOnly) {
-        val currentLocation = location
-        val sorted = if (hasLocation && currentLocation != null) {
-            val (lat, lon) = currentLocation
-            displayReceivers.sortedBy { distanceMeters(lat, lon, it.lat, it.lon) }
-        } else {
-            displayReceivers.sortedBy { it.name.lowercase() }
-        }
-        if (favoritesOnly) sorted.filter { it.urlHash in favorites } else sorted
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("GlobalSDR") },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.global_sdr_logo),
+                            contentDescription = "GlobalSDR",
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                },
                 actions = {
                     TextButton(onClick = { showPreferences = true }) {
                         Text(strings[StringKey.SettingsButton])
@@ -252,8 +333,59 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                 onBand = viewModel::setBand,
                 onOnlineOnly = viewModel::setOnlineOnly,
             )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                singleLine = true,
+                placeholder = { Text(strings[StringKey.SearchHint]) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        TextButton(onClick = { query = "" }) { Text("✕") }
+                    }
+                },
+            )
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
+                    MenuButton(
+                        text = strings[StringKey.SortBy],
+                        onClick = { sortMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        DropdownMenuItem(text = { Text(strings[StringKey.SortName]) }, onClick = { sortBy = 0; sortMenu = false })
+                        DropdownMenuItem(text = { Text(strings[StringKey.SortCountry]) }, onClick = { sortBy = 1; sortMenu = false })
+                        DropdownMenuItem(text = { Text(strings[StringKey.SortAvailability]) }, onClick = { sortBy = 2; sortMenu = false })
+                    }
+                }
+                MenuButton(
+                    text = countryFilter ?: strings[StringKey.CountryFilter],
+                    onClick = { countryMenu = true },
+                    modifier = Modifier.weight(1f),
+                )
+                Box(Modifier.weight(1f)) {
+                    val statusLabel = when (statusFilter) {
+                        1 -> strings[StringKey.StatusOnline]
+                        2 -> strings[StringKey.StatusOffline]
+                        else -> strings[StringKey.StatusAll]
+                    }
+                    MenuButton(
+                        text = "${strings[StringKey.StatusFilter]}: $statusLabel",
+                        onClick = { statusMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    DropdownMenu(expanded = statusMenu, onDismissRequest = { statusMenu = false }) {
+                        DropdownMenuItem(text = { Text(strings[StringKey.StatusAll]) }, onClick = { statusFilter = 0; statusMenu = false })
+                        DropdownMenuItem(text = { Text(strings[StringKey.StatusOnline]) }, onClick = { statusFilter = 1; statusMenu = false })
+                        DropdownMenuItem(text = { Text(strings[StringKey.StatusOffline]) }, onClick = { statusFilter = 2; statusMenu = false })
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MenuButton(
@@ -282,27 +414,75 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                 )
             }
             Box(Modifier.weight(1f)) {
-                if (showList) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
-                        items(visible, key = { it.urlHash }) { receiver ->
-                            ReceiverTile(
-                                receiver = receiver,
-                                onOpenReceiver = onOpenReceiver,
-                                isFavorite = receiver.urlHash in favorites,
-                                onToggleFavorite = { scope.launch { ServiceLocator.receiverRepository.toggleFavorite(receiver.urlHash) } },
-                                onDelete = { deleteTarget = it },
+                if (allReceivers.isEmpty()) {
+                    RadioEmptyScreen(onSearchServers = { viewModel.refresh() })
+                } else if (showList) {
+                    if (visible.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(strings[StringKey.NoMatches], style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                strings[StringKey.EmptyHint],
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+                            items(visible, key = { it.urlHash }) { receiver ->
+                                ReceiverTile(
+                                    receiver = receiver,
+                                    onOpenReceiver = onOpenReceiver,
+                                    onInfo = { selectedReceiver = it },
+                                    isSelected = receiver.id == selectedReceiver?.id,
+                                    isFavorite = receiver.urlHash in favorites,
+                                    onToggleFavorite = { scope.launch { ServiceLocator.receiverRepository.toggleFavorite(receiver.urlHash) } },
+                                    onDelete = { deleteTarget = it },
+                                )
+                            }
                         }
                     }
                 } else {
                     AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+                    if (visible.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(strings[StringKey.NoMatches], style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                strings[StringKey.EmptyHint],
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
-            Text(
-                strings[StringKey.ReceiversSummary].format(visible.size),
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(
+                    text = if (visible.isEmpty() && allReceivers.isNotEmpty()) {
+                        strings[StringKey.NoMatches]
+                    } else {
+                        strings[StringKey.ReceiversSummary].format(visible.size)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    text = if (lastRefresh > 0L) {
+                        strings[StringKey.LastUpdated].format(formatTime(lastRefresh))
+                    } else {
+                        strings[StringKey.NeverUpdated]
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 
@@ -386,6 +566,41 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
 
     if (showPreferences) {
         PreferencesDialog(onDismiss = { showPreferences = false })
+    }
+
+    if (countryMenu) {
+        AlertDialog(
+            onDismissRequest = { countryMenu = false },
+            title = { Text(strings[StringKey.CountryFilter]) },
+            text = {
+                LazyColumn(Modifier.height(360.dp)) {
+                    item {
+                        TextButton(onClick = { countryFilter = null; countryMenu = false }) {
+                            Text(strings[StringKey.AllCountries])
+                        }
+                    }
+                    items(countries, key = { it }) { country ->
+                        TextButton(onClick = { countryFilter = country; countryMenu = false }) {
+                            Text(country, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { countryMenu = false }) { Text(strings[StringKey.Close]) } },
+        )
+    }
+
+    selectedReceiver?.let { receiver ->
+        ServerInfoSheet(
+            receiver = receiver,
+            isFavorite = receiver.urlHash in favorites,
+            onToggleFavorite = { scope.launch { ServiceLocator.receiverRepository.toggleFavorite(receiver.urlHash) } },
+            onConnect = {
+                selectedReceiver = null
+                onOpenReceiver(receiver)
+            },
+            onClose = { selectedReceiver = null },
+        )
     }
 }
 
@@ -562,12 +777,24 @@ private fun MenuButton(
 private fun ReceiverTile(
     receiver: SdrReceiver,
     onOpenReceiver: (SdrReceiver) -> Unit,
+    onInfo: (SdrReceiver) -> Unit,
+    isSelected: Boolean,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onDelete: (SdrReceiver) -> Unit,
 ) {
     val strings = LocalStrings.current
-    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .clickable { onInfo(receiver) },
+    ) {
         Column(Modifier.padding(12.dp)) {
             Text(receiver.name, style = MaterialTheme.typography.titleSmall)
             Text(
@@ -594,6 +821,7 @@ private fun renderReceivers(
     map: MapLibreMap?,
     receivers: List<SdrReceiver>,
     onOpenReceiver: (SdrReceiver) -> Unit,
+    selectedId: String?,
 ) {
     if (style == null) return
     val valid = receivers.filter { it.lat != null && it.lon != null }
@@ -609,6 +837,7 @@ private fun renderReceivers(
                 addProperty("protocol", receiver.protocol.name)
                 addProperty("name", receiver.name)
                 addProperty("online", receiver.online)
+                addProperty("selected", receiver.id == selectedId)
                 addProperty("status", if (receiver.online) "active" else "inactive")
             },
         )
@@ -621,7 +850,7 @@ private fun renderReceivers(
         "points-KIWI", "points-OPENWEBRX", "points-WEBSDR", "points-WEB888", "points-FMDX",
         "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
         "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
-        "receiver-dots", "receiver-hits", "raw-dot",
+        "receiver-dots", "receiver-hits", "receiver-selected", "raw-dot",
     ).forEach { runCatching { style.removeLayer(it) } }
     runCatching { style.removeSource("receivers") }
     runCatching { style.removeSource("receivers-raw") }
@@ -656,6 +885,22 @@ private fun renderReceivers(
             PropertyFactory.circleRadius(8f),
             PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
             PropertyFactory.circleStrokeWidth(1.5f),
+        ),
+    )
+    // Highlight ring for the server selected in the list or on the map.
+    style.addLayer(
+        CircleLayer("receiver-selected", "receivers-raw").withProperties(
+            PropertyFactory.circleColor(
+                Expression.match(
+                    Expression.get("selected"),
+                    Expression.literal(true),
+                    Expression.literal("#FFC857"),
+                    Expression.literal("rgba(0, 0, 0, 0)"),
+                ),
+            ),
+            PropertyFactory.circleRadius(16f),
+            PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
+            PropertyFactory.circleStrokeWidth(3f),
         ),
     )
     // Invisible wider hit target so markers are easy to tap.
@@ -699,6 +944,9 @@ private fun queryTap(
     val receiver = receivers.firstOrNull { it.id == id } ?: return null
     return MapTap(receiver, false)
 }
+
+private fun formatTime(millis: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
 
 private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double?, lon2: Double?): Double {
     if (lat2 == null || lon2 == null) return Double.MAX_VALUE

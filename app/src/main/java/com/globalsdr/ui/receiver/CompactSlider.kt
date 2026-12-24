@@ -30,9 +30,8 @@ import com.globalsdr.ui.theme.RadioAmberHot
 import com.globalsdr.ui.theme.RadioBlue
 
 /**
- * Compact horizontal slider: 2dp track, 5x14dp handle, 34dp touch height.
- * The full width/height is the touch target, so the small handle remains easy
- * to operate while the control stays short.
+ * Compact horizontal slider with finger-friendly sizing:
+ * 26dp thumb, 6dp track, 44dp touch height. The full box is the touch target.
  */
 @Composable
 fun CompactSlider(
@@ -54,18 +53,26 @@ fun CompactSlider(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(44.dp)
             .onSizeChanged { sizeState.value = it }
             .pointerInput(enabled) {
                 if (enabled) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
+                        val thumbRange = { w: Int ->
+                            val pad = with(density) { 6.dp.toPx() }
+                            val half = with(density) { 13.dp.toPx() }
+                            val left = (pad + half).coerceAtMost((w - pad) - half)
+                            val right = (w - pad - half).coerceAtLeast(left)
+                            left to right
+                        }
                         val update = { change: PointerInputChange ->
                             val w = sizeState.value.width.coerceAtLeast(1)
-                            val left = with(density) { 4.dp.toPx() }
-                            val right = (w - left).coerceAtLeast(left + 1f)
-                            val fraction = ((change.position.x - left) / (right - left)).coerceIn(0f, 1f)
+                            val (left, right) = thumbRange(w)
+                            val fraction = if (right > left) {
+                                ((change.position.x - left) / (right - left)).coerceIn(0f, 1f)
+                            } else 0f
                             val newValue = currentMin + (currentMax - currentMin) * fraction
                             if (newValue != currentValue) currentOnValueChange(newValue)
                         }
@@ -85,16 +92,18 @@ fun CompactSlider(
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val trackThickness = with(density) { 2.dp.toPx() }
-            val handleWidth = with(density) { 5.dp.toPx() }
-            val handleHeight = with(density) { 14.dp.toPx() }
-            val padding = with(density) { 4.dp.toPx() }
+            val trackThickness = with(density) { 6.dp.toPx() }
+            val handleSize = with(density) { 26.dp.toPx() }
+            val padding = with(density) { 6.dp.toPx() }
             val left = padding
             val right = (w - padding).coerceAtLeast(left + 1f)
+            val half = handleSize / 2f
+            val thumbLeft = (left + half).coerceAtMost(right - half)
+            val thumbRight = (right - half).coerceAtLeast(thumbLeft)
             val trackY = h / 2f
             val fraction = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
-            val handleX = left + fraction * (right - left)
-            val trackColor = if (enabled) Color(0xFF1B222B) else Color(0xFF14191F)
+            val handleX = thumbLeft + fraction * (thumbRight - thumbLeft)
+            val trackColor = if (enabled) Color(0xFF26313C) else Color(0xFF171C22)
             val fillColor = if (enabled) RadioBlue else Color(0xFF3A4654)
             val handleColor = if (enabled) RadioAmberHot else Color(0xFF556677)
 
@@ -109,30 +118,23 @@ fun CompactSlider(
                 size = Size((handleX - left).coerceAtLeast(0f), trackThickness),
             )
 
-            val handleTopLeft = Offset(handleX - handleWidth / 2f, trackY - handleHeight / 2f)
-            val handleSize = Size(handleWidth, handleHeight)
-            val corner = CornerRadius(handleWidth / 2f, handleHeight / 2f)
+            val handleTopLeft = Offset(handleX - half, trackY - half)
+            val corner = CornerRadius(half, half)
             val borderThickness = with(density) { 1.dp.toPx() }
-            val borderSize = Size(
-                handleWidth + borderThickness * 2f,
-                handleHeight + borderThickness * 2f,
-            )
+            val borderSize = Size(handleSize + borderThickness * 2f, handleSize + borderThickness * 2f)
             drawRoundRect(
                 color = Color(0xFF0A0D11),
-                topLeft = Offset(
-                    handleTopLeft.x - borderThickness,
-                    handleTopLeft.y - borderThickness,
-                ),
+                topLeft = Offset(handleTopLeft.x - borderThickness, handleTopLeft.y - borderThickness),
                 size = borderSize,
                 cornerRadius = CornerRadius(
-                    (handleWidth + borderThickness * 2f) / 2f,
-                    (handleHeight + borderThickness * 2f) / 2f,
+                    (handleSize + borderThickness * 2f) / 2f,
+                    (handleSize + borderThickness * 2f) / 2f,
                 ),
             )
             drawRoundRect(
                 color = handleColor,
                 topLeft = handleTopLeft,
-                size = handleSize,
+                size = Size(handleSize, handleSize),
                 cornerRadius = corner,
             )
         }

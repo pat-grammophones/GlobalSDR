@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
@@ -65,6 +66,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,7 @@ import android.view.KeyEvent
 import android.view.View
 import com.globalsdr.domain.model.Band
 import com.globalsdr.domain.model.ConnectionState
+import com.globalsdr.R
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.FilterBandwidth
 import com.globalsdr.domain.model.SdrReceiver
@@ -404,14 +407,12 @@ private fun RadioTopBar(
             }
             TextButton(onClick = onOpenDiagnostics) { Text(strings[StringKey.DiagShort], color = RadioTextDim, fontSize = 10.sp) }
         }
-        val brandSize = if (LocalConfiguration.current.screenWidthDp >= 840) 20.sp else 14.sp
-        Text(
-            text = "GLOBAL-SDR",
-            color = RadioAmber,
-            fontSize = brandSize,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp,
-            modifier = Modifier.align(Alignment.Center),
+        Image(
+            painter = painterResource(R.drawable.global_sdr_logo),
+            contentDescription = "GlobalSDR",
+            modifier = Modifier
+                .size(if (LocalConfiguration.current.screenWidthDp >= 840) 30.dp else 22.dp)
+                .align(Alignment.Center),
         )
     }
 }
@@ -1142,7 +1143,7 @@ private fun ScopeColumn(
     var headerHeightPx by remember { mutableStateOf(0) }
     var rulerTopPx by remember { mutableStateOf(0f) }
     var userAdjusted by remember { mutableStateOf(false) }
-    val spectrumDp = if (compact) 140.dp else 210.dp
+    val spectrumDp = if (compact) 100.dp else 150.dp
     val rulerDp = 30.dp
     val gapDp = 4.dp
     val minWaterfallDp = 80f

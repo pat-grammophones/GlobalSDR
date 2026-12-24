@@ -77,6 +77,32 @@ internal fun spectrumDbY(db: Float, h: Float): Float {
     return h * (1f - t)
 }
 
+/** 0-100 level axis: 100 at the top, 0 at the bottom. */
+internal const val MAX_SPECTRUM_LEVEL = 100f
+
+internal val SPECTRUM_LEVEL_TICKS: List<Float> = List(11) { it * 10f }
+
+internal fun levelFromDb(db: Float): Float =
+    MAX_SPECTRUM_LEVEL * (db - MIN_SPECTRUM_DB) / (MAX_SPECTRUM_DB - MIN_SPECTRUM_DB)
+
+internal fun levelFromRelative(rel: Float): Float =
+    MAX_SPECTRUM_LEVEL * (rel / MAX_REL_DB)
+
+internal fun levelY(level: Float, h: Float): Float =
+    h * (1f - (level / MAX_SPECTRUM_LEVEL).coerceIn(0f, 1f))
+
+private fun levelForTick(level: Float, signed: Boolean, offset: Float): Float {
+    val raw = if (signed) {
+        val db = MIN_SPECTRUM_DB +
+            (level / MAX_SPECTRUM_LEVEL) * (MAX_SPECTRUM_DB - MIN_SPECTRUM_DB) + offset
+        levelFromDb(db)
+    } else {
+        val rel = (level / MAX_SPECTRUM_LEVEL) * MAX_REL_DB + offset
+        levelFromRelative(rel.coerceIn(0f, MAX_REL_DB))
+    }
+    return raw.coerceIn(0f, MAX_SPECTRUM_LEVEL)
+}
+
 /** Small downward offset for the trace only; ticks/labels stay on the grid. */
 internal const val SPECTRUM_TRACE_OFFSET_PX = 5f
 
@@ -128,7 +154,7 @@ fun SpectrumCanvas(
     // Only read the waterfall rows when there is no signed spectrum frame;
     // otherwise waterfall frames would recompose the spectrum canvas.
     val bins = if (signed == null) viewModel.waterfallRows.firstOrNull() else null
-    val ticks = if (signed != null) SPECTRUM_DB_TICKS else SPECTRUM_TICKS
+    val ticks = SPECTRUM_LEVEL_TICKS
     val offset = viewModel.displayOffsetDb
     val frameNumber = viewModel.spectrumFrame?.frameNumber ?: 0L
     val lastDrawnFrame = remember(frameNumber) { LongArray(1) { -1L } }
@@ -178,15 +204,13 @@ fun SpectrumCanvas(
             }
             drawRect(Color(0xFF0B0E13))
 
-            for (db in ticks) {
-                val shown = db + offset
-                val y = if (signed != null) spectrumDbY(shown, h) else spectrumY(shown.coerceIn(0f, MAX_REL_DB), h)
+            for (level in ticks) {
+                val y = levelY(levelForTick(level, signed != null, offset), h)
                 drawLine(Color(0x22FFFFFF), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
             }
 
-            for (db in ticks) {
-                val shown = db + offset
-                val y = if (signed != null) spectrumDbY(shown, h) else spectrumY(shown.coerceIn(0f, MAX_REL_DB), h)
+            for (level in ticks) {
+                val y = levelY(levelForTick(level, signed != null, offset), h)
                 drawLine(Color(0xAAFFFFFF), Offset(w - 12f, y), Offset(w, y), strokeWidth = 1f)
             }
 
@@ -211,9 +235,9 @@ fun SpectrumCanvas(
                     }
                     val trace = suppressSpikes(sampled)
                     val path = if (useFullBand) {
-                        tracePath(trace.size, { x: Int -> x.toFloat() }, { spectrumTraceDbY(trace[it], h) })
+                        tracePath(trace.size, { x: Int -> x.toFloat() }, { levelY(levelFromDb(trace[it]), h) + SPECTRUM_TRACE_OFFSET_PX })
                     } else {
-                        tracePath(n, { spectrumX(it, n, w) }, { spectrumTraceDbY(trace[it], h) })
+                        tracePath(n, { spectrumX(it, n, w) }, { levelY(levelFromDb(trace[it]), h) + SPECTRUM_TRACE_OFFSET_PX })
                     }
                     drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
@@ -227,9 +251,9 @@ fun SpectrumCanvas(
                     } else FloatArray(n) { (relativeDb(bins[it].toInt()) + offset).coerceIn(0f, MAX_REL_DB) }
                     val trace = suppressSpikes(sampled)
                     val path = if (useFullBand) {
-                        tracePath(trace.size, { x: Int -> x.toFloat() }, { spectrumTraceY(trace[it], h) })
+                        tracePath(trace.size, { x: Int -> x.toFloat() }, { levelY(levelFromRelative(trace[it]), h) + SPECTRUM_TRACE_OFFSET_PX })
                     } else {
-                        tracePath(n, { spectrumX(it, n, w) }, { spectrumTraceY(trace[it], h) })
+                        tracePath(n, { spectrumX(it, n, w) }, { levelY(levelFromRelative(trace[it]), h) + SPECTRUM_TRACE_OFFSET_PX })
                     }
                     drawPath(path, Color(0xFF8CF3FF), style = Stroke(width = 1.5f))
                 }
@@ -243,9 +267,9 @@ fun SpectrumCanvas(
 
         val labelW = with(density) { 40.dp.toPx() }
         val labelPad = with(density) { 4.dp.toPx() }
-        for (db in ticks) {
-            val shown = db + offset
-            val y = spectrumLabelY(shown, heightPx.toFloat(), signed != null)
+        for (level in ticks) {
+            val shown = levelForTick(level, signed != null, offset)
+            val y = levelY(shown, heightPx.toFloat())
             Box(
                 modifier = Modifier
                     .offset { IntOffset((widthPx - labelW - labelPad).roundToInt(), (y - 7f).roundToInt()) }
@@ -254,7 +278,7 @@ fun SpectrumCanvas(
                     .padding(horizontal = 2.dp),
             ) {
                 Text(
-                    text = if (shown == 0f) "0" else "${shown.toInt()}",
+                    text = if (shown <= 0f) "0" else "${shown.roundToInt()}",
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 7.sp,
                     textAlign = TextAlign.End,
@@ -264,7 +288,7 @@ fun SpectrumCanvas(
 
         Text(
             // Single axis label; the per-tick boxes above carry numeric values.
-            text = if (signed != null) strings[StringKey.DbAxis] else strings[StringKey.DbRelative],
+            text = strings[StringKey.LevelAxis],
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 7.sp,
             modifier = Modifier
