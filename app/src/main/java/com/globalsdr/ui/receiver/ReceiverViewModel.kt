@@ -168,6 +168,16 @@ sealed interface ReceiverError {
     data class Generic(val technical: String?, val attempts: Int? = null) : ReceiverError
 }
 
+/**
+ * Backoff for initial connects and for reconnects after a mid-stream drop.
+ * Doubling with a ceiling keeps recovery quick without hammering a server
+ * that is already down.
+ */
+internal object ReconnectPolicy {
+    val delaysMs = longArrayOf(2_000L, 4_000L, 8_000L, 16_000L)
+    const val MAX_ATTEMPTS = 4
+}
+
 class ReceiverViewModel(
     private val connect: ConnectToReceiver,
     private val playback: PlaybackEngine,
@@ -281,6 +291,9 @@ class ReceiverViewModel(
 
     private var connection: SdrConnection? = null
     private var collectionJob: Job? = null
+    private var autoReconnectJob: Job? = null
+    private var autoReconnectExhausted = false
+    private var userStopped = false
     private var targetHash: String? = null
     private var restoreDone = false
     private var bandwidthJob: Job? = null
@@ -329,12 +342,20 @@ class ReceiverViewModel(
         activeVfo = 'A'
         waterfallRowCounter = 0
         pendingBand = null
+        userStopped = false
+        autoReconnectExhausted = false
+        autoReconnectJob?.cancel()
+        autoReconnectJob = null
         viewModelScope.launch { repository.setLastReceiver(receiver.urlHash) }
         connectTo()
     }
 
     fun connectTo() {
         val target = receiver ?: return
+        userStopped = false
+        autoReconnectExhausted = false
+        autoReconnectJob?.cancel()
+        autoReconnectJob = null
         viewModelScope.launch { connectWithRetry(target) }
     }
 
@@ -345,25 +366,18 @@ class ReceiverViewModel(
      * banner before giving up and showing the recovery card.
      */
     private suspend fun connectWithRetry(target: SdrReceiver) {
-        val backoffMs = longArrayOf(2_000L, 4_000L, 8_000L, 16_000L)
         var lastError: SdrConnectionException? = null
         var attempt = 0
 
-        while (attempt <= 3) {
+        while (attempt < ReconnectPolicy.MAX_ATTEMPTS) {
             if (attempt > 0) {
                 isReconnecting = true
                 reconnectAttempt = attempt
                 state = ConnectionState.CONNECTING
-                delay(backoffMs[attempt - 1])
+                delay(ReconnectPolicy.delaysMs[attempt - 1])
             }
             try {
-                val conn = connect.connect(target)
-                connection = conn
-                target.squelch?.let { conn.setSquelch(it) }
-                if (target.protocol != com.globalsdr.domain.model.SdrProtocol.WEBSDR) {
-                    playback.attach(conn)
-                }
-                collect(conn)
+                establish(target, resyncTuning = false)
                 isReconnecting = false
                 reconnectAttempt = 0
                 state = ConnectionState.STREAMING
@@ -388,7 +402,91 @@ class ReceiverViewModel(
 
         isReconnecting = false
         lastError?.let { presentFailure(it) } ?: run {
-            error = ReceiverError.Generic("Unable to connect after 4 attempts", attempts = 4)
+            error = ReceiverError.Generic(
+                "Unable to connect after ${ReconnectPolicy.MAX_ATTEMPTS} attempts",
+                attempts = ReconnectPolicy.MAX_ATTEMPTS,
+            )
+            state = ConnectionState.ERROR
+        }
+    }
+
+    /**
+     * Opens a connection, attaches audio and starts collecting its streams.
+     * Shared by initial connects and mid-stream reconnects so both paths get
+     * the same audio attach, collector setup and tuning resync.
+     */
+    private suspend fun establish(target: SdrReceiver, resyncTuning: Boolean): SdrConnection {
+        connection?.let { runCatching { it.disconnect() } }
+        val conn = connect.connect(target)
+        connection = conn
+        target.squelch?.let { conn.setSquelch(it) }
+        if (target.protocol != com.globalsdr.domain.model.SdrProtocol.WEBSDR) {
+            playback.attach(conn)
+        }
+        collect(conn)
+        if (resyncTuning) {
+            // A dropped stream may have left the receiver on another frequency;
+            // resend the current VFO so display and receiver agree again.
+            val freq = frequency
+            val currentMode = mode
+            if (freq != conn.currentFrequency.value || currentMode != conn.demodMode.value) {
+                viewModelScope.launch { runCatching { conn.tune(freq, currentMode, filterBandwidthHz) } }
+            }
+        }
+        return conn
+    }
+
+    /**
+     * Reconnects after a mid-stream failure with the same backoff as the
+     * initial connect. Stops on a non-retryable error, a user stop or a
+     * receiver switch, and shows the recovery card when retries run out.
+     */
+    private fun scheduleAutoReconnect() {
+        val target = receiver ?: return
+        if (autoReconnectJob?.isActive == true || autoReconnectExhausted) return
+        autoReconnectJob = viewModelScope.launch {
+            var attempt = 0
+            while (attempt < ReconnectPolicy.MAX_ATTEMPTS) {
+                if (userStopped || receiver !== target) {
+                    isReconnecting = false
+                    return@launch
+                }
+                attempt++
+                isReconnecting = true
+                reconnectAttempt = attempt
+                state = ConnectionState.CONNECTING
+                delay(ReconnectPolicy.delaysMs[attempt - 1])
+                if (userStopped || receiver !== target) {
+                    isReconnecting = false
+                    return@launch
+                }
+                try {
+                    establish(target, resyncTuning = true)
+                    isReconnecting = false
+                    reconnectAttempt = 0
+                    state = ConnectionState.STREAMING
+                    repository.markOnline(target, true)
+                    return@launch
+                } catch (e: SdrConnectionException) {
+                    val retryable = e.failure?.type in setOf(
+                        com.globalsdr.domain.model.FailureType.TIMEOUT,
+                        com.globalsdr.domain.model.FailureType.PROTOCOL_MISMATCH,
+                    )
+                    if (!retryable) {
+                        isReconnecting = false
+                        presentFailure(e)
+                        return@launch
+                    }
+                } catch (e: Exception) {
+                    isReconnecting = false
+                    presentFailure(SdrConnectionException(e.message ?: "Connection lost"))
+                    return@launch
+                }
+            }
+            isReconnecting = false
+            reconnectAttempt = 0
+            autoReconnectExhausted = true
+            error = ReceiverError.Generic("Connection lost after ${ReconnectPolicy.MAX_ATTEMPTS} attempts")
             state = ConnectionState.ERROR
         }
     }
@@ -409,6 +507,9 @@ class ReceiverViewModel(
             launch {
                 conn.connectionState.collect { st ->
                     state = st
+                    if (st == ConnectionState.ERROR && !userStopped && !autoReconnectExhausted && receiver != null) {
+                        scheduleAutoReconnect()
+                    }
                     val hash = targetHash
                     if (st == ConnectionState.STREAMING && !restoreDone && hash != null) {
                         restoreDone = true
@@ -781,6 +882,9 @@ class ReceiverViewModel(
     }
 
     fun stop() {
+        userStopped = true
+        autoReconnectJob?.cancel()
+        autoReconnectJob = null
         val conn = connection
         connection = null
         collectionJob?.cancel()
