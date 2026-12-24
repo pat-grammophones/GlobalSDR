@@ -903,10 +903,12 @@ private fun renderReceivers(
             PropertyFactory.circleStrokeWidth(3f),
         ),
     )
-    // Invisible wider hit target so markers are easy to tap.
+    // Invisible wider hit target so markers are easy to tap. Transparent
+    // colour (not just zero opacity) so a renderer that ignores opacity
+    // cannot paint black discs over the coloured dots.
     style.addLayer(
         CircleLayer("receiver-hits", "receivers-raw").withProperties(
-            PropertyFactory.circleColor(android.graphics.Color.BLACK),
+            PropertyFactory.circleColor(android.graphics.Color.TRANSPARENT),
             PropertyFactory.circleRadius(26f),
             PropertyFactory.circleOpacity(0f),
         ),
