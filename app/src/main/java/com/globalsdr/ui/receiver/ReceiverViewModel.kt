@@ -402,10 +402,7 @@ class ReceiverViewModel(
 
         isReconnecting = false
         lastError?.let { presentFailure(it) } ?: run {
-            error = ReceiverError.Generic(
-                "Unable to connect after ${ReconnectPolicy.MAX_ATTEMPTS} attempts",
-                attempts = ReconnectPolicy.MAX_ATTEMPTS,
-            )
+            error = exhaustionError(target, ReconnectPolicy.MAX_ATTEMPTS)
             state = ConnectionState.ERROR
         }
     }
@@ -486,8 +483,22 @@ class ReceiverViewModel(
             isReconnecting = false
             reconnectAttempt = 0
             autoReconnectExhausted = true
-            error = ReceiverError.Generic("Connection lost after ${ReconnectPolicy.MAX_ATTEMPTS} attempts")
+            error = exhaustionError(target, ReconnectPolicy.MAX_ATTEMPTS)
             state = ConnectionState.ERROR
+        }
+    }
+
+    /**
+     * Builds the failure shown after retries run out. When other online
+     * receivers exist the recovery card offers them instead of only a retry,
+     * as required when the selected server is gone.
+     */
+    private suspend fun exhaustionError(target: SdrReceiver, attempts: Int): ReceiverError {
+        val alts = runCatching { repository.nearestOnlineAlternatives(target) }.getOrDefault(emptyList())
+        return if (alts.isNotEmpty()) {
+            ReceiverError.Connect(com.globalsdr.domain.model.FailureType.OFFLINE, alts)
+        } else {
+            ReceiverError.Generic("Connection lost after $attempts attempts", attempts)
         }
     }
 
