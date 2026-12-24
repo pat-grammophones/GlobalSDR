@@ -261,23 +261,30 @@ abstract class BaseSdrConnection(
         waterfallSocket = null
     }
 
-    private companion object {
-        private const val STREAM_POLL_MS = 5_000L
-        private const val STREAM_STALL_MS = 20_000L
+    /**
+     * Liveness threshold for a stream: a connection whose socket is open but
+     * silent for longer than the stall window is considered dead.
+     */
+    internal object StreamWatchdog {
+        const val POLL_MS = 5_000L
+        const val STALL_MS = 20_000L
+
+        fun isStale(lastFrameAt: Long, now: Long, stallMs: Long = STALL_MS): Boolean =
+            now - lastFrameAt > stallMs
     }
 
     /**
      * Detects a half-open stream: if the socket stays open but no audio or
-     * spectrum frame arrives for [STREAM_STALL_MS], fail the connection so the
-     * caller can reconnect instead of showing a frozen, silent receiver.
+     * spectrum frame arrives for [StreamWatchdog.STALL_MS], fail the connection
+     * so the caller can reconnect instead of showing a frozen, silent receiver.
      */
     private fun startStreamWatchdog(): Job {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         return scope.launch {
             while (isActive) {
-                delay(STREAM_POLL_MS)
-                if (!closing && System.currentTimeMillis() - lastFrameAt.get() > STREAM_STALL_MS) {
-                    Log.w("Stream", "no frames for ${STREAM_STALL_MS / 1000}s, failing connection")
+                delay(StreamWatchdog.POLL_MS)
+                if (!closing && StreamWatchdog.isStale(lastFrameAt.get(), System.currentTimeMillis())) {
+                    Log.w("Stream", "no frames for ${StreamWatchdog.STALL_MS / 1000}s, failing connection")
                     failWith(IOException("Stream stalled"))
                     closeSockets()
                     return@launch
