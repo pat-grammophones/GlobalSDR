@@ -52,15 +52,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import android.os.Handler
+import android.os.Looper
+import android.view.View
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.key
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.globalsdr.R
 import com.globalsdr.ServiceLocator
@@ -108,6 +115,55 @@ import kotlin.math.sqrt
 
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
+/**
+ * A plain View drawn above the MapView. Compose drawing under an AndroidView
+ * stays below the map surface, so markers are drawn here as a View overlay;
+ * the MapLibre dot/annotation layers underneath are covered by these circles.
+ */
+class MarkerOverlayView(context: Context) : View(context) {
+    var map: MapLibreMap? = null
+    var receivers: List<SdrReceiver> = emptyList()
+    private val handler = Handler(Looper.getMainLooper())
+    private val redraw = object : Runnable {
+        override fun run() {
+            invalidate()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        handler.post(redraw)
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(redraw)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val m = map ?: return
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val stroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 2f * resources.displayMetrics.density
+        }
+        val density = resources.displayMetrics.density
+        receivers.forEach { r ->
+            val lat = r.lat ?: return@forEach
+            val lon = r.lon ?: return@forEach
+            val p = m.projection.toScreenLocation(LatLng(lat, lon))
+            if (p.x in 0f..width.toFloat() && p.y in 0f..height.toFloat()) {
+                val radius = 16f * density
+                paint.color = if (r.online) android.graphics.Color.rgb(0, 230, 118) else android.graphics.Color.rgb(255, 82, 82)
+                canvas.drawCircle(p.x, p.y, radius, paint)
+                paint.color = android.graphics.Color.WHITE
+                canvas.drawCircle(p.x, p.y, radius, stroke)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
@@ -132,6 +188,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     var location by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     val mapView = remember { MapView(context) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var overlayView by remember { mutableStateOf<MarkerOverlayView?>(null) }
     var styleReady by remember { mutableStateOf(false) }
     var listenerAttached by remember { mutableStateOf(false) }
     var cameraInitialized by remember { mutableStateOf(false) }
@@ -448,6 +505,17 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                     }
                 } else {
                     AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+                    AndroidView(
+                        factory = { ctx -> MarkerOverlayView(ctx).also { overlayView = it } },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    LaunchedEffect(map, receivers) {
+                        overlayView?.let {
+                            it.map = map
+                            it.receivers = receivers
+                            it.invalidate()
+                        }
+                    }
                     if (visible.isEmpty()) {
                         Column(
                             modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -913,6 +981,53 @@ private fun renderReceivers(
 }
 
 private val RECEIVER_LAYERS = listOf("receiver-dots")
+
+/**
+ * Draws the receiver markers as bright Compose circles on top of the map.
+ * The MapLibre dot/annotation layers have repeatedly painted black markers
+ * in this build; this overlay is drawn last so the markers are always visible
+ * and tappable positions match the map projection.
+ */
+@Composable
+fun MarkerOverlay(
+    map: MapLibreMap?,
+    receivers: List<SdrReceiver>,
+    modifier: Modifier = Modifier,
+) {
+    var version by remember { mutableStateOf(0) }
+    LaunchedEffect(map) {
+        val m = map ?: return@LaunchedEffect
+        while (true) {
+            version++
+            delay(500)
+        }
+    }
+    key(version) {
+        Canvas(modifier) {
+            val m = map ?: return@Canvas
+            receivers.forEach { r ->
+                val lat = r.lat ?: return@forEach
+                val lon = r.lon ?: return@forEach
+                val p = m.projection.toScreenLocation(LatLng(lat, lon))
+                if (p.x in 0f..size.width && p.y in 0f..size.height) {
+                    val center = Offset(p.x, p.y)
+                    val radius = 16.dp.toPx()
+                    drawCircle(
+                        color = if (r.online) Color(0xFF00E676) else Color(0xFFFF5252),
+                        center = center,
+                        radius = radius,
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        center = center,
+                        radius = radius,
+                        style = Stroke(width = 2f * density),
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * v13 has no per-layer click listeners, so taps are resolved by querying the
