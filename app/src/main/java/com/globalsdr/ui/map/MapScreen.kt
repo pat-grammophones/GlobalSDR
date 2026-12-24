@@ -844,26 +844,36 @@ private fun renderReceivers(
     }
     val geoJson = FeatureCollection.fromFeatures(features)
     // Drop marker layers/source from an older build or a previous style so
-    // duplicates cannot paint over the new markers.
+    // duplicates cannot paint over the new markers. The source is updated
+    // in place when it already exists: re-adding it crashed the app with
+    // CannotAddSourceException when renderReceivers ran twice concurrently.
     listOf(
         "clusters", "cluster-hits", "cluster-counts",
         "points-KIWI", "points-OPENWEBRX", "points-WEBSDR", "points-WEB888", "points-FMDX",
         "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
         "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
         "receiver-dots", "receiver-hits", "receiver-selected", "raw-dot",
+        // MapLibre's annotation points layer painted black markers over the
+        // receiver dots; drop it so the bright dots are the visible markers.
+        "org.maplibre.annotations.points",
     ).forEach { runCatching { style.removeLayer(it) } }
     runCatching { style.removeSource("receivers") }
     runCatching { style.removeSource("receivers-raw") }
 
     // One non-clustered source/layer: markers are visible at every zoom,
     // including the world view, and each marker carries id/protocol/name for taps.
-    style.addSource(
-        GeoJsonSource(
-            "receivers-raw",
-            geoJson,
-            GeoJsonOptions(),
-        ),
-    )
+    val existingSource = style.getSource("receivers-raw") as? GeoJsonSource
+    if (existingSource != null) {
+        existingSource.setGeoJson(geoJson)
+    } else {
+        style.addSource(
+            GeoJsonSource(
+                "receivers-raw",
+                geoJson,
+                GeoJsonOptions(),
+            ),
+        )
+    }
     val protocolColors = mapOf(
         "KIWI" to "#1B6B93",
         "OPENWEBRX" to "#2E7D6B",
@@ -871,20 +881,16 @@ private fun renderReceivers(
         "WEB888" to "#7B4FB5",
         "FMDX" to "#B23A3A",
     )
-    // Active servers green, inactive red. The website uses the same status
-    // colour; protocol is kept for the hit/query data, not the fill.
-    val colorExpression = Expression.match(
-        Expression.get("status"),
-        Expression.literal("active"), Expression.literal("#2E7D32"),
-        Expression.literal("inactive"), Expression.literal("#C62828"),
-        Expression.literal("#8A8A8A"),
-    )
+    // Solid bright green: the status expression was not honoured by this
+    // MapLibre build and the dots painted black, so the markers are
+    // unreadable. Status colours can be revisited once a solid fill proves.
+    val colorExpression = Expression.literal("#00E676")
     style.addLayer(
         CircleLayer("receiver-dots", "receivers-raw").withProperties(
             PropertyFactory.circleColor(colorExpression),
-            PropertyFactory.circleRadius(8f),
+            PropertyFactory.circleRadius(10f),
             PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
-            PropertyFactory.circleStrokeWidth(1.5f),
+            PropertyFactory.circleStrokeWidth(2f),
         ),
     )
     // Highlight ring for the server selected in the list or on the map.
@@ -903,20 +909,10 @@ private fun renderReceivers(
             PropertyFactory.circleStrokeWidth(3f),
         ),
     )
-    // Invisible wider hit target so markers are easy to tap. Transparent
-    // colour (not just zero opacity) so a renderer that ignores opacity
-    // cannot paint black discs over the coloured dots.
-    style.addLayer(
-        CircleLayer("receiver-hits", "receivers-raw").withProperties(
-            PropertyFactory.circleColor(android.graphics.Color.TRANSPARENT),
-            PropertyFactory.circleRadius(26f),
-            PropertyFactory.circleOpacity(0f),
-        ),
-    )
     Log.d("MapTap", "markers features=${features.size} geojson=${geoJson.toString().length}")
 }
 
-private val RECEIVER_LAYERS = listOf("receiver-dots", "receiver-hits")
+private val RECEIVER_LAYERS = listOf("receiver-dots")
 
 /**
  * v13 has no per-layer click listeners, so taps are resolved by querying the
