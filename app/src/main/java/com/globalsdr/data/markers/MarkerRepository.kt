@@ -7,6 +7,7 @@ import com.globalsdr.domain.model.SdrReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +61,8 @@ class MarkerRepository(
         var current: List<MarkerRecord> = _markers.value
 
         coroutineScope {
+            // Read-only polling: a short pause between batches keeps the
+            // refresh polite to shared servers (the user's rule: do not burden).
             targets.chunked(concurrency.coerceAtLeast(1)).forEach { chunk ->
                 val outcomes = chunk.map { receiver ->
                     async(Dispatchers.IO) {
@@ -80,6 +83,7 @@ class MarkerRepository(
                     done++
                     onProgress(MarkerRefreshProgress(done, targets.size, receiver.name))
                 }
+                delay(250)
             }
         }
 
