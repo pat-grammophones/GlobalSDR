@@ -2342,38 +2342,32 @@
   {
     "freq": 100,
     "mode": "USB",
-    "label": "FM broadcast example",
-    "unit": "mhz"
+    "label": "FM broadcast example"
   },
   {
     "freq": 101,
     "mode": "USB",
-    "label": "FM broadcast example",
-    "unit": "mhz"
+    "label": "FM broadcast example"
   },
   {
     "freq": 162,
     "mode": "USB",
-    "label": "Repeater input",
-    "unit": "mhz"
+    "label": "Repeater input"
   },
   {
     "freq": 121,
     "mode": "USB",
-    "label": "Airband emergency",
-    "unit": "mhz"
+    "label": "Airband emergency"
   },
   {
     "freq": 156,
     "mode": "USB",
-    "label": "Maritime CH16",
-    "unit": "mhz"
+    "label": "Maritime CH16"
   },
   {
     "freq": 26,
     "mode": "USB",
-    "label": "Utility marine",
-    "unit": "mhz"
+    "label": "Utility marine"
   },
   {
     "freq": 3300,
@@ -2388,8 +2382,7 @@
   {
     "freq": 144,
     "mode": "USB",
-    "label": "Service VHF",
-    "unit": "mhz"
+    "label": "Service VHF"
   },
   {
     "freq": 1800,
