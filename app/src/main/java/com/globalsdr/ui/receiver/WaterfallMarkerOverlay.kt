@@ -133,12 +133,12 @@ fun DrawScope.drawFavoriteMarkers(
         )
     }
     for (marker in placed) {
-        val left = marker.left - 3f
+        val left = marker.left - 2f
         val top = marker.top - 1f
         drawRoundRect(
-            color = Color(0xCC0B0E13),
+            color = Color(0xB30E1A26),
             topLeft = Offset(left, top),
-            size = Size(marker.width + 6f, marker.height + 2f),
+            size = Size(marker.width + 4f, marker.height + 1f),
             cornerRadius = CornerRadius(2f),
         )
         drawText(

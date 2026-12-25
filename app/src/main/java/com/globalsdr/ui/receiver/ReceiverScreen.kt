@@ -1230,10 +1230,11 @@ private fun ScopeColumn(
     // the height; both use the same persisted fraction.
     val waterfallTopPx = headerHeightPx.toFloat() +
         with(density) { (spectrumDp + gapDp).toPx() } +
-        with(density) { (rulerDp + handleDp).toPx() }
+        with(density) { rulerDp.toPx() }
     val minWaterfallPx = with(density) { minWaterfallDp.dp.toPx() }
-    val maxWaterfallPx = (totalHeightPx - waterfallTopPx).coerceAtLeast(minWaterfallPx)
-    val availableWaterfallPx = (totalHeightPx - waterfallTopPx).coerceAtLeast(minWaterfallPx)
+    val bottomGripPx = with(density) { handleDp.toPx() }
+    val maxWaterfallPx = (totalHeightPx - waterfallTopPx - bottomGripPx).coerceAtLeast(minWaterfallPx)
+    val availableWaterfallPx = (totalHeightPx - waterfallTopPx - bottomGripPx).coerceAtLeast(minWaterfallPx)
     // The height is a persisted fraction of the scope, so it survives rotation,
     // process death and switching to another server (each server keeps its own).
     val defaultWaterfallPx =
@@ -1331,8 +1332,37 @@ private fun ScopeColumn(
             )
         }
 
-        // Visible grip for the waterfall height. The ruler above is also
-        // draggable; both drive the same persisted height.
+        Box(
+            Modifier.fillMaxWidth().height(currentWaterfallDp.dp),
+        ) {
+            WaterfallCanvas(
+                viewModel = viewModel,
+                centerHz = viewModel.centerHz,
+                spanHz = viewModel.spanHz,
+                fullBandStartHz = viewModel.waterfallFullStartHz,
+                fullBandSpanHz = viewModel.waterfallFullSpanHz,
+                onTune = { viewModel.tune(it, viewModel.mode) },
+                onPan = { viewModel.panAndTune(it) },
+                onPanEnd = { viewModel.finishPan() },
+                onMarkerTune = { viewModel.dragTo(it) },
+                onMarkerTuneEnd = { viewModel.finishDragTune() },
+                fineTuning = fineTuning,
+                onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
+                onCenterStrongest = {
+                    viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
+                },
+                frequencyHz = viewModel.frequency,
+                filterBandwidthHz = viewModel.filterBandwidthHz,
+                onBandwidthChange = { viewModel.setFilterBandwidth(it) },
+                onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
+                markers = markers,
+                mode = viewModel.mode,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Bottom-line grip: drag this edge to resize the waterfall. The ruler
+        // above is also draggable; both drive the same persisted height.
         Box(
             Modifier.fillMaxWidth().height(handleDp)
                 .background(Color(0xFF1A212A))
@@ -1340,14 +1370,14 @@ private fun ScopeColumn(
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = {
-                            dragStartHeightPx.floatValue = handleCurrent
+                            dragStartHeightPx.floatValue = currentWaterfallState
                             dragAccumY.floatValue = 0f
                         },
                         onDrag = { change, delta ->
                             change.consume()
                             dragAccumY.floatValue += delta.y
                             waterfallHeightPx = (dragStartHeightPx.floatValue + dragAccumY.floatValue)
-                                .coerceIn(handleMin, handleMax)
+                                .coerceIn(currentMinWaterfallPx, currentMaxWaterfallPx)
                             userAdjusted = true
                         },
                         onDragEnd = {
@@ -1392,35 +1422,6 @@ private fun ScopeColumn(
                         .background(Color(0x33FFFFFF)),
                 )
             }
-        }
-
-        Box(
-            Modifier.fillMaxWidth().height(currentWaterfallDp.dp),
-        ) {
-            WaterfallCanvas(
-                viewModel = viewModel,
-                centerHz = viewModel.centerHz,
-                spanHz = viewModel.spanHz,
-                fullBandStartHz = viewModel.waterfallFullStartHz,
-                fullBandSpanHz = viewModel.waterfallFullSpanHz,
-                onTune = { viewModel.tune(it, viewModel.mode) },
-                onPan = { viewModel.panAndTune(it) },
-                onPanEnd = { viewModel.finishPan() },
-                onMarkerTune = { viewModel.dragTo(it) },
-                onMarkerTuneEnd = { viewModel.finishDragTune() },
-                fineTuning = fineTuning,
-                onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
-                onCenterStrongest = {
-                    viewModel.strongestFrequency()?.let { viewModel.tune(it, viewModel.mode) }
-                },
-                frequencyHz = viewModel.frequency,
-                filterBandwidthHz = viewModel.filterBandwidthHz,
-                onBandwidthChange = { viewModel.setFilterBandwidth(it) },
-                onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
-                markers = markers,
-                mode = viewModel.mode,
-                modifier = Modifier.fillMaxSize(),
-            )
         }
     }
 }
@@ -1564,6 +1565,12 @@ private fun ReceiverControlPanel(
 ) {
     val strings = LocalStrings.current
     val streaming = viewModel.state == ConnectionState.STREAMING
+    val scrollState = rememberScrollState()
+    // When the waterfall is resized, bring the other menu back to the top so
+    // the controls stay visible instead of staying wherever the user scrolled.
+    LaunchedEffect(viewModel.waterfallFraction) {
+        if (scrollable) scrollState.animateScrollTo(0)
+    }
     Column(
         modifier = modifier
             .background(RadioPanelLow)
@@ -1571,7 +1578,7 @@ private fun ReceiverControlPanel(
             .padding(10.dp),
     ) {
         Column(
-            modifier = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+            modifier = if (scrollable) Modifier.verticalScroll(scrollState) else Modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -91,12 +91,12 @@ fun WaterfallCanvas(
     val bandwidthHitPx = with(density) { BANDWIDTH_HIT_DP.dp.toPx() }
     val markerMeasurer = rememberTextMeasurer()
     val markerStyle = remember {
-        TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Medium, color = Color.White)
+        TextStyle(fontSize = 7.sp, fontWeight = FontWeight.Medium, color = Color.White)
     }
-    val markerLabelMaxWidthPx = with(density) { 140.dp.toPx().toInt() }
-    val markerLabelHeightPx = with(density) { 12.dp.toPx() }
-    val markerLabelRowGapPx = with(density) { 2.dp.toPx() }
-    val markerLabelBottomPadPx = with(density) { 4.dp.toPx() }
+    val markerLabelMaxWidthPx = with(density) { 96.dp.toPx().toInt() }
+    val markerLabelHeightPx = with(density) { 10.dp.toPx() }
+    val markerLabelRowGapPx = with(density) { 1.dp.toPx() }
+    val markerLabelBottomPadPx = with(density) { 2.dp.toPx() }
 
     // Incremental: the renderer keeps one bitmap and shifts it in place, so a
     // new frame costs about one row instead of rebuilding the whole 200-row

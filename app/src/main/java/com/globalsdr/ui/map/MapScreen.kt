@@ -6,6 +6,10 @@ package com.globalsdr.ui.map
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.location.Location
 import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -251,7 +255,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     LaunchedEffect(visible, selectedReceiver?.id, map, styleReady) {
         if (styleReady) {
             map?.style?.let { style ->
-                renderReceivers(style, map, visible, onOpenReceiver, selectedReceiver?.id)
+                renderReceivers(style, map, visible, onOpenReceiver, selectedReceiver?.id, context)
             }
         }
     }
@@ -291,7 +295,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         if (!styleReady) return@LaunchedEffect
         delay(2000)
         val style = currentMap.style ?: return@LaunchedEffect
-        renderReceivers(style, currentMap, visible, onOpenReceiver, selectedReceiver?.id)
+        renderReceivers(style, currentMap, visible, onOpenReceiver, selectedReceiver?.id, context)
         if (!cameraInitialized) {
             cameraInitialized = true
             val points = visible.mapNotNull { r ->
@@ -832,6 +836,7 @@ private fun renderReceivers(
     receivers: List<SdrReceiver>,
     onOpenReceiver: (SdrReceiver) -> Unit,
     selectedId: String?,
+    context: Context,
 ) {
     if (style == null) return
     val valid = receivers.filter { it.lat != null && it.lon != null }
@@ -863,6 +868,7 @@ private fun renderReceivers(
         "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
         "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
         "receiver-dots", "receiver-dots-online", "receiver-dots-offline", "receiver-hit", "receiver-hits", "receiver-selected", "raw-dot",
+        "receiver-pins-online", "receiver-pins-offline",
         // MapLibre's annotation points layer painted black markers over the
         // receiver dots; drop it so the bright dots are the visible markers.
         "org.maplibre.annotations.points",
@@ -891,29 +897,36 @@ private fun renderReceivers(
         "WEB888" to "#7B4FB5",
         "FMDX" to "#B23A3A",
     )
-    // Two filtered dot layers: online green, offline red. Filters are
-    // honoured by this MapLibre build (unlike a colour expression), so the
-    // status is visible on the map itself.
+    // Teardrop pins: green when online, red when offline/unknown. The bitmap
+    // is the pin's natural size and is anchored at the bottom tip so the pin
+    // sits exactly on the receiver coordinates. Every pin is drawn (no
+    // collision/collision-spacing) and the source is not clustered.
+    val density = context.resources.displayMetrics.density
+    runCatching { style.removeImage("receiver-pin-online") }
+    runCatching { style.removeImage("receiver-pin-offline") }
+    style.addImage("receiver-pin-online", receiverPinBitmap(0xFF2E9E44.toInt(), density))
+    style.addImage("receiver-pin-offline", receiverPinBitmap(0xFFD93025.toInt(), density))
     listOf(
-        "receiver-dots-online" to true,
-        "receiver-dots-offline" to false,
+        "receiver-pins-online" to true,
+        "receiver-pins-offline" to false,
     ).forEach { (layer, online) ->
         style.addLayer(
-            CircleLayer(layer, "receivers-raw")
+            SymbolLayer(layer, "receivers-raw")
                 .withProperties(
-                    PropertyFactory.circleColor(if (online) "#00E676" else "#FF5252"),
-                    PropertyFactory.circleRadius(10f),
-                    PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
-                    PropertyFactory.circleStrokeWidth(2f),
+                    PropertyFactory.iconImage(if (online) "receiver-pin-online" else "receiver-pin-offline"),
+                    PropertyFactory.iconSize(1f),
+                    PropertyFactory.iconAnchor("bottom"),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
                 )
                 .withFilter(Expression.eq(Expression.get("online"), online)),
         )
     }
-    // Transparent hit layer so taps work between the two coloured layers.
+    // Transparent hit area so taps land on the pin even near its edge.
     style.addLayer(
         CircleLayer("receiver-hit", "receivers-raw").withProperties(
             PropertyFactory.circleColor("#00000000"),
-            PropertyFactory.circleRadius(20f),
+            PropertyFactory.circleRadius(24f),
             PropertyFactory.circleStrokeColor("#00000000"),
             PropertyFactory.circleStrokeWidth(1f),
         ),
@@ -929,7 +942,7 @@ private fun renderReceivers(
                     Expression.literal("rgba(0, 0, 0, 0)"),
                 ),
             ),
-            PropertyFactory.circleRadius(16f),
+            PropertyFactory.circleRadius(22f),
             PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
             PropertyFactory.circleStrokeWidth(3f),
         ),
@@ -937,7 +950,7 @@ private fun renderReceivers(
     Log.d("MapTap", "markers features=${features.size} geojson=${geoJson.toString().length}")
 }
 
-private val RECEIVER_LAYERS = listOf("receiver-dots-online", "receiver-dots-offline", "receiver-hit")
+private val RECEIVER_LAYERS = listOf("receiver-pins-online", "receiver-pins-offline", "receiver-hit")
 
 /**
  * v13 has no per-layer click listeners, so taps are resolved by querying the
@@ -966,6 +979,42 @@ private fun queryTap(
     if (isCluster) return MapTap(null, true)
     val receiver = receivers.firstOrNull { it.id == id } ?: return null
     return MapTap(receiver, false)
+}
+
+/**
+ * Draws a teardrop map pin: [fill] body, white 1 dp outline and a white dot
+ * in the head. The bitmap is 16x22 dp; its bottom-centre is the pin tip.
+ */
+private fun receiverPinBitmap(fill: Int, density: Float): Bitmap {
+    val w = (16f * density).toInt().coerceAtLeast(1)
+    val h = (22f * density).toInt().coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val cx = w / 2f
+    val headR = 7.2f * density
+    val headCy = 8.2f * density
+    val tipY = 21.4f * density
+    val path = Path()
+    path.moveTo(cx, tipY)
+    path.lineTo(cx - headR, headCy)
+    path.arcTo(cx - headR, headCy - headR, cx + headR, headCy + headR, 180f, 180f, false)
+    path.lineTo(cx, tipY)
+    path.close()
+
+    paint.style = Paint.Style.FILL
+    paint.color = fill
+    canvas.drawPath(path, paint)
+
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1f * density
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawPath(path, paint)
+
+    paint.style = Paint.Style.FILL
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(cx, headCy - headR * 0.2f, 2.1f * density, paint)
+    return bitmap
 }
 
 private fun formatTime(millis: Long): String =
