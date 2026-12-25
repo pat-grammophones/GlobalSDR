@@ -538,32 +538,6 @@ private fun RadioBottomNav(
 }
 
 @Composable
-private fun FavoritesRow(
-    favorites: List<SdrReceiver>,
-    bandStartHz: Long,
-    bandSpanHz: Long,
-    onTune: (Long, DemodMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (favorites.isEmpty()) return
-    BookmarkRow(
-        bookmarks = favorites.map { f ->
-            ServerBookmark(
-                frequencyHz = f.defaultFrequencyHz ?: 0L,
-                modulation = f.defaultMode ?: DemodMode.WFM,
-                name = f.name + " " + "%.1f".format((f.defaultFrequencyHz ?: 0L) / 1_000_000.0),
-                description = "",
-                underlying = "",
-            )
-        },
-        bandStartHz = bandStartHz,
-        bandSpanHz = bandSpanHz,
-        onTune = onTune,
-        modifier = modifier,
-    )
-}
-
-@Composable
 private fun RadioBody(
     viewModel: ReceiverViewModel,
     receiver: SdrReceiver,
@@ -583,6 +557,10 @@ private fun RadioBody(
     val receivers by ServiceLocator.receiverRepository.receivers.collectAsStateWithLifecycle()
     val favoriteIds by ServiceLocator.receiverRepository.favorites.collectAsStateWithLifecycle()
     val favoriteReceivers = receivers.filter { it.id in favoriteIds }
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val markerItems = remember(bookmarks, favoriteReceivers) {
+        buildFrequencyMarkers(bookmarks, favoriteReceivers)
+    }
     Column(modifier.fillMaxSize()) {
         FrequencyHeader(viewModel = viewModel, receiver = receiver, compact = compact)
 
@@ -610,10 +588,10 @@ private fun RadioBody(
             )
         }
 
-        FavoritesRow(
-            favorites = favoriteReceivers,
-            bandStartHz = viewModel.waterfallFullStartHz,
-            bandSpanHz = viewModel.waterfallFullSpanHz,
+        CompactBookmarkBar(
+            markers = markerItems,
+            currentFrequencyHz = viewModel.frequency,
+            currentMode = viewModel.mode,
             onTune = { freq, mode -> viewModel.tune(freq, mode) },
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
@@ -623,21 +601,23 @@ private fun RadioBody(
                     viewModel = viewModel,
                     compact = true,
                     fineTuning = fineTuning,
+                    markers = markerItems,
                     modifier = Modifier.weight(1f),
                 )
-                LevelSliders(
+                ReceiverControlPanel(
                     viewModel = viewModel,
+                    fineTuning = fineTuning,
+                    onFineTuningChange = onFineTuningChange,
+                    onDial = onDial,
+                    onShowFrequencies = onFrequencies,
+                    onAddFrequency = onAddFrequency,
+                    scrollable = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(360.dp)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
-            CompactTuningRow(
-                viewModel = viewModel,
-                fineTuning = fineTuning,
-                onFineTuningChange = onFineTuningChange,
-                onDial = onDial,
-            )
         } else {
             Row(Modifier.weight(1f)) {
                 Column(
@@ -649,15 +629,9 @@ private fun RadioBody(
                         viewModel = viewModel,
                         compact = false,
                         fineTuning = fineTuning,
+                        markers = markerItems,
                         modifier = Modifier.weight(1f),
                     )
-                    LevelSliders(
-                        viewModel = viewModel,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
-                    WaterfallControls(viewModel, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 }
                 Column(
                     Modifier.width(340.dp)
@@ -673,6 +647,18 @@ private fun RadioBody(
                             onFrequencies = onFrequencies,
                             onAddFrequency = onAddFrequency,
                             onBand = onBand,
+                        )
+                        ReceiverControlPanel(
+                            viewModel = viewModel,
+                            fineTuning = fineTuning,
+                            onFineTuningChange = onFineTuningChange,
+                            onDial = onDial,
+                            onShowFrequencies = onFrequencies,
+                            onAddFrequency = onAddFrequency,
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
                         )
                     }
                 }
@@ -1225,29 +1211,26 @@ private fun ScopeColumn(
     viewModel: ReceiverViewModel,
     compact: Boolean,
     fineTuning: Boolean,
+    markers: List<FrequencyMarker>,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val strings = LocalStrings.current
     val density = LocalDensity.current
-    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     var totalHeightPx by remember { mutableStateOf(0) }
     var headerHeightPx by remember { mutableStateOf(0) }
     val dragStartHeightPx = remember { mutableFloatStateOf(0f) }
     val dragAccumY = remember { mutableFloatStateOf(0f) }
-    val spectrumDp = if (compact) 100.dp else 150.dp
-    val rulerDp = 30.dp
-    val gapDp = 2.dp
-    val minWaterfallDp = 80f
-    val showBookmarkRow = bookmarks.isNotEmpty()
-    var bookmarkRows by remember { mutableIntStateOf(4) }
-    val bookmarkSlotDp = if (showBookmarkRow) bookmarkStripHeightForRows(bookmarkRows) else 0.dp
-    val bookmarkSlotPx = with(density) { bookmarkSlotDp.toPx() }
-    // The ruler sits directly above the waterfall; the waterfall grows downward
-    // from it, so dragging the ruler changes how much waterfall there is.
+    val spectrumDp = if (compact) 70.dp else 120.dp
+    val rulerDp = 24.dp
+    val handleDp = 12.dp
+    val gapDp = 1.dp
+    val minWaterfallDp = 64f
+    // The ruler and a visible handle sit directly above the waterfall; the
+    // waterfall grows downward from the handle. Dragging either one changes
+    // the height; both use the same persisted fraction.
     val waterfallTopPx = headerHeightPx.toFloat() +
         with(density) { (spectrumDp + gapDp).toPx() } +
-        bookmarkSlotPx +
-        with(density) { rulerDp.toPx() }
+        with(density) { (rulerDp + handleDp).toPx() }
     val minWaterfallPx = with(density) { minWaterfallDp.dp.toPx() }
     val maxWaterfallPx = (totalHeightPx - waterfallTopPx).coerceAtLeast(minWaterfallPx)
     val availableWaterfallPx = (totalHeightPx - waterfallTopPx).coerceAtLeast(minWaterfallPx)
@@ -1266,6 +1249,11 @@ private fun ScopeColumn(
     val currentWaterfallState by rememberUpdatedState(currentWaterfallPx)
     val currentMinWaterfallPx by rememberUpdatedState(minWaterfallPx)
     val currentMaxWaterfallPx by rememberUpdatedState(maxWaterfallPx)
+    val handleCurrent by rememberUpdatedState(currentWaterfallPx)
+    val handleMin by rememberUpdatedState(minWaterfallPx)
+    val handleMax by rememberUpdatedState(maxWaterfallPx)
+    val handleAvailable by rememberUpdatedState(availableWaterfallPx)
+    val handleCommit = { fraction: Float -> viewModel.setWaterfallHeight(fraction) }
 
     Column(modifier.onSizeChanged { totalHeightPx = it.height }) {
         Row(
@@ -1301,20 +1289,6 @@ private fun ScopeColumn(
 
         Spacer(Modifier.height(gapDp))
 
-        if (showBookmarkRow) {
-            BookmarkRow(
-                bookmarks = bookmarks,
-                bandStartHz = viewModel.centerHz - viewModel.spanHz / 2,
-                bandSpanHz = viewModel.spanHz,
-                onTune = { freq, mode -> viewModel.tune(freq, mode) },
-                compactHeight = true,
-                onHeightChanged = { rows -> bookmarkRows = rows },
-                activeFrequencyHz = viewModel.frequency,
-                activeMode = viewModel.mode,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
         Box(
             Modifier.fillMaxWidth().height(rulerDp)
                 .pointerInput(Unit) {
@@ -1333,7 +1307,7 @@ private fun ScopeColumn(
                         onDragEnd = {
                             if (dragAccumY.floatValue != 0f) {
                                 val fraction = (waterfallHeightPx / availableWaterfallPx)
-                                    .coerceIn(0.12f, 0.88f)
+                                    .coerceIn(0.08f, 0.98f)
                                 viewModel.setWaterfallHeight(fraction)
                             }
                             dragAccumY.floatValue = 0f
@@ -1341,7 +1315,7 @@ private fun ScopeColumn(
                         onDragCancel = {
                             if (dragAccumY.floatValue != 0f) {
                                 val fraction = (waterfallHeightPx / availableWaterfallPx)
-                                    .coerceIn(0.12f, 0.88f)
+                                    .coerceIn(0.08f, 0.98f)
                                 viewModel.setWaterfallHeight(fraction)
                             }
                             dragAccumY.floatValue = 0f
@@ -1355,6 +1329,69 @@ private fun ScopeColumn(
                 frequencyHz = viewModel.frequency,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+
+        // Visible grip for the waterfall height. The ruler above is also
+        // draggable; both drive the same persisted height.
+        Box(
+            Modifier.fillMaxWidth().height(handleDp)
+                .background(Color(0xFF1A212A))
+                .border(1.dp, RadioBorder, RoundedCornerShape(0.dp))
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = {
+                            dragStartHeightPx.floatValue = handleCurrent
+                            dragAccumY.floatValue = 0f
+                        },
+                        onDrag = { change, delta ->
+                            change.consume()
+                            dragAccumY.floatValue += delta.y
+                            waterfallHeightPx = (dragStartHeightPx.floatValue + dragAccumY.floatValue)
+                                .coerceIn(handleMin, handleMax)
+                            userAdjusted = true
+                        },
+                        onDragEnd = {
+                            if (dragAccumY.floatValue != 0f) {
+                                val fraction = (waterfallHeightPx / handleAvailable)
+                                    .coerceIn(0.08f, 0.98f)
+                                handleCommit(fraction)
+                            }
+                            dragAccumY.floatValue = 0f
+                        },
+                        onDragCancel = {
+                            if (dragAccumY.floatValue != 0f) {
+                                val fraction = (waterfallHeightPx / handleAvailable)
+                                    .coerceIn(0.08f, 0.98f)
+                                handleCommit(fraction)
+                            }
+                            dragAccumY.floatValue = 0f
+                        },
+                    )
+                },
+        ) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().width(1.dp)
+                        .background(Color(0x33FFFFFF)),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(3) {
+                        Box(
+                            Modifier.size(2.dp, 10.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(Color(0x66FFFFFF)),
+                        )
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().width(1.dp)
+                        .background(Color(0x33FFFFFF)),
+                )
+            }
         }
 
         Box(
@@ -1380,11 +1417,11 @@ private fun ScopeColumn(
                 filterBandwidthHz = viewModel.filterBandwidthHz,
                 onBandwidthChange = { viewModel.setFilterBandwidth(it) },
                 onBandwidthEnd = { viewModel.endFilterBandwidthDrag() },
+                markers = markers,
+                mode = viewModel.mode,
                 modifier = Modifier.fillMaxSize(),
             )
         }
-
-        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -1510,6 +1547,107 @@ private fun WaterfallControls(
                 value = viewModel.displayOffsetDb,
                 range = -24f..24f,
             ) { viewModel.changeDisplayOffset(it) }
+        }
+    }
+}
+
+@Composable
+private fun ReceiverControlPanel(
+    viewModel: ReceiverViewModel,
+    fineTuning: Boolean,
+    onFineTuningChange: (Boolean) -> Unit,
+    onDial: () -> Unit,
+    onShowFrequencies: () -> Unit,
+    onAddFrequency: () -> Unit,
+    scrollable: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalStrings.current
+    val streaming = viewModel.state == ConnectionState.STREAMING
+    Column(
+        modifier = modifier
+            .background(RadioPanelLow)
+            .border(1.dp, RadioBorder, RoundedCornerShape(16.dp))
+            .padding(10.dp),
+    ) {
+        Column(
+            modifier = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    strings[StringKey.Levels],
+                    color = RadioGreen,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    strings[StringKey.PeakDbValue].format(viewModel.peakDb),
+                    color = RadioTextDim,
+                    fontSize = 9.sp,
+                )
+                Text(
+                    text = if (streaming) strings[StringKey.ConnectionOnline] else strings[StringKey.ConnectionOffline],
+                    color = if (streaming) RadioGreen else RadioRed,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            SectionHeader(title = strings[StringKey.TuneTitle], subtitle = strings[StringKey.TuneSubtitle], accent = RadioAmber)
+            CompactTuningRow(
+                viewModel = viewModel,
+                fineTuning = fineTuning,
+                onFineTuningChange = onFineTuningChange,
+                onDial = onDial,
+            )
+            TuningControls(
+                frequency = viewModel.frequency,
+                mode = viewModel.mode,
+                bandwidthHz = viewModel.filterBandwidthHz,
+                onResetBandwidth = viewModel::resetFilterBandwidth,
+                onFrequencyChange = { viewModel.tune(it, viewModel.mode) },
+                onModeChange = viewModel::selectMode,
+                onShowFrequencies = onShowFrequencies,
+                onAddFrequency = onAddFrequency,
+                fineTuning = fineTuning,
+                onFineTuningChange = onFineTuningChange,
+            )
+            SectionHeader(
+                title = strings[StringKey.Levels],
+                subtitle = "Volume, squelch, gain en filter",
+                accent = RadioGreen,
+            )
+            LevelControls(viewModel, twoColumn = true, showWaterfallGain = false)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1A212A))
+                    .border(1.dp, RadioBorder, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (viewModel.muted) "Volume: gedempt" else "Volume / Mute",
+                    color = RadioText,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { viewModel.setMutedEnabled(!viewModel.muted) }) {
+                    Text(
+                        text = if (viewModel.muted) "Ondemp" else "Dempen",
+                        color = if (viewModel.muted) RadioRed else RadioAmber,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            SectionHeader(
+                title = strings[StringKey.WaterfallTitle],
+                subtitle = strings[StringKey.WaterfallSpeedSection],
+                accent = RadioBlue,
+            )
+            WaterfallControls(viewModel, Modifier.fillMaxWidth())
         }
     }
 }

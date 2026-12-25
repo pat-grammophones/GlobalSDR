@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import com.globalsdr.data.protocol.WaterfallPalette
 import com.globalsdr.domain.model.DemodMode
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +70,8 @@ fun WaterfallCanvas(
     filterBandwidthHz: Int = 0,
     onBandwidthChange: (Int) -> Unit = {},
     onBandwidthEnd: () -> Unit = {},
+    markers: List<FrequencyMarker> = emptyList(),
+    mode: DemodMode? = null,
     modifier: Modifier = Modifier,
 ) {
     var widthPx by remember { mutableIntStateOf(0) }
@@ -84,6 +89,14 @@ fun WaterfallCanvas(
     val density = LocalDensity.current
     val markerHitPx = with(density) { MARKER_HIT_DP.dp.toPx() }
     val bandwidthHitPx = with(density) { BANDWIDTH_HIT_DP.dp.toPx() }
+    val markerMeasurer = rememberTextMeasurer()
+    val markerStyle = remember {
+        TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Medium, color = Color.White)
+    }
+    val markerLabelMaxWidthPx = with(density) { 140.dp.toPx().toInt() }
+    val markerLabelHeightPx = with(density) { 12.dp.toPx() }
+    val markerLabelRowGapPx = with(density) { 2.dp.toPx() }
+    val markerLabelBottomPadPx = with(density) { 4.dp.toPx() }
 
     // Incremental: the renderer keeps one bitmap and shifts it in place, so a
     // new frame costs about one row instead of rebuilding the whole 200-row
@@ -288,6 +301,21 @@ fun WaterfallCanvas(
                         image?.let { drawImage(image = it, dstSize = IntSize(w.roundToInt(), h.roundToInt())) }
                         drawFilterOverlay(centerHz, spanHz, frequencyHz, filterBandwidthHz)
                         drawLine(Color(0x66FFFFFF), Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1f)
+                        drawFavoriteMarkers(
+                            markers = markers,
+                            centerHz = centerHz,
+                            spanHz = spanHz,
+                            widthPx = w.roundToInt(),
+                            heightPx = h.roundToInt(),
+                            activeHz = frequencyHz,
+                            activeMode = mode,
+                            measurer = markerMeasurer,
+                            style = markerStyle,
+                            maxLabelWidthPx = markerLabelMaxWidthPx,
+                            labelHeightPx = markerLabelHeightPx,
+                            rowGapPx = markerLabelRowGapPx,
+                            bottomPadPx = markerLabelBottomPadPx,
+                        )
                     }
                 }
 

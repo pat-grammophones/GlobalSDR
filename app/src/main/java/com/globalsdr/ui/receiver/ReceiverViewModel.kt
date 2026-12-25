@@ -251,6 +251,8 @@ class ReceiverViewModel(
 
     var volume by mutableStateOf(AudioControl.volume)
         private set
+    var muted by mutableStateOf(false)
+        private set
     var squelch by mutableStateOf(-150)
         private set
     private var squelchUserSet = false
@@ -377,7 +379,7 @@ class ReceiverViewModel(
     }
 
     fun setWaterfallHeight(fraction: Float) {
-        val clamped = fraction.coerceIn(0.12f, 0.88f)
+        val clamped = fraction.coerceIn(0.08f, 0.98f)
         waterfallFraction = clamped
         val hash = receiver?.urlHash
         if (hash != null) {
@@ -917,8 +919,13 @@ class ReceiverViewModel(
 
     fun changeVolume(value: Float) {
         volume = value.coerceIn(0f, 1f)
-        AudioControl.volume = volume
-        Log.d("Audio", "volume=$volume")
+        AudioControl.volume = if (muted) 0f else volume
+        Log.d("Audio", "volume=$volume muted=$muted")
+    }
+
+    fun setMutedEnabled(value: Boolean) {
+        muted = value
+        AudioControl.volume = if (value) 0f else volume
     }
 
     fun changeSquelch(level: Int) {
