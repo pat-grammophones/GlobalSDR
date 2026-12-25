@@ -151,6 +151,7 @@ class ReceiverRepository(
         host: String,
         port: Int,
         protocol: SdrProtocol,
+        scheme: String = "http",
         frequencyHz: Long? = null,
         mode: DemodMode? = null,
         squelch: Int? = null,

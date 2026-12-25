@@ -15,6 +15,7 @@ import java.net.URI
 data class ShareLinkTarget(
     val host: String,
     val port: Int,
+    val scheme: String,
     val protocol: SdrProtocol,
     val frequencyHz: Long? = null,
     val mode: DemodMode? = null,
@@ -58,6 +59,7 @@ object ShareLinkParser {
         return ShareLinkTarget(
             host = host,
             port = port,
+            scheme = scheme,
             protocol = protocol,
             frequencyHz = params["freq"]?.toLongOrNull(),
             mode = params["mod"]?.lowercase()?.let { modes[it] },

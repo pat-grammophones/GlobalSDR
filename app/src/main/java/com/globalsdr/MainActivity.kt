@@ -80,11 +80,12 @@ class MainActivity : ComponentActivity() {
                 host = target.host,
                 port = target.port,
                 protocol = target.protocol,
+                scheme = target.scheme,
                 frequencyHz = target.frequencyHz,
                 mode = target.mode,
                 squelch = target.squelch,
             )
-            repo.setLastReceiver(ReceiverUrl.hash("http://${target.host}:${target.port}/"))
+            repo.setLastReceiver(receiver.urlHash)
         }
     }
 }

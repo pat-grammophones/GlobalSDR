@@ -29,6 +29,7 @@ class ShareLinkParserTest {
         assertNotNull(target)
         assertEquals("host.example.org", target!!.host)
         assertEquals(8443, target.port)
+        assertEquals("https", target.scheme)
         assertEquals(SdrProtocol.OPENWEBRX, target.protocol)
         assertEquals(12_345_678L, target.frequencyHz)
         assertEquals(DemodMode.USB, target.mode)
@@ -40,6 +41,7 @@ class ShareLinkParserTest {
         val target = ShareLinkParser.parse("62.194.22.38:8073/#freq=1000000,mod=am")
         assertNotNull(target)
         assertEquals("62.194.22.38", target!!.host)
+        assertEquals("http", target.scheme)
         assertEquals(1_000_000L, target.frequencyHz)
         assertEquals(DemodMode.AM, target.mode)
     }

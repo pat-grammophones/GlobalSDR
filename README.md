@@ -1,5 +1,7 @@
 # GlobalSDR
 
+<img src="app/src/main/res/drawable/global_sdr_logo.png" alt="GlobalSDR logo" width="192">
+
 GlobalSDR is an Android app for receiving internet SDR streams. It connects to OpenWebRX/WebSDR and Kiwi SDR servers, lets you browse receivers on a map and in a list, tune them, and play audio with a set of signal-processing controls.
 
 > The current app UI is in Dutch.
