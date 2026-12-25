@@ -9,7 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -45,6 +44,13 @@ import kotlin.math.PI
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
+/** Frequency after [angle] radians of rotation; 100 steps per revolution. */
+internal fun knobFrequency(startFrequency: Long, angleRadians: Float, stepHz: Long): Long {
+    if (stepHz <= 0L) return startFrequency
+    val steps = (angleRadians / (2 * PI.toFloat()) * 100f).toDouble()
+    return (startFrequency + steps * stepHz).roundToLong()
+}
+
 /**
  * A rotary tuning control. Circular drag around the centre tunes the frequency;
  * horizontal/vertical swipes are ignored. The pointer follows the frequency on a
@@ -79,48 +85,90 @@ fun TuningKnob(
             .semantics { contentDescription = strings[StringKey.TuningKnobDescription] }
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    val size = sizeState
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val startFrequency = currentFrequency
-                    var lastAngle = atan2(down.position.y - cy, down.position.x - cx)
-                    var accumulatedAngle = 0f
-                    var tangentialPath = 0f
-                    var radialPath = 0f
-                    var lastX = down.position.x
-                    var lastY = down.position.y
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val pressed = event.changes.filter { it.pressed }
-                            if (pressed.isEmpty()) break
-                            val change = pressed.first()
-                            val pos = change.position
-                            val angle = atan2(pos.y - cy, pos.x - cx).toFloat()
-                            var delta = angle - lastAngle
-                            delta = atan2(sin(delta), cos(delta)).toFloat()
-                            val dx = pos.x - lastX
-                            val dy = pos.y - lastY
-                            val radialMove = abs(dx * cos(angle) + dy * sin(angle))
-                            val tangentialMove = abs(-dx * sin(angle) + dy * cos(angle))
-                            tangentialPath += tangentialMove
-                            radialPath += radialMove
-                            if (tangentialPath > radialPath * 2.5f && tangentialPath > 24f && abs(delta) > 0.001f) {
-                                accumulatedAngle += delta
-                                val steps = accumulatedAngle / (2 * PI.toFloat()) * 100f
-                                val target = (startFrequency + steps * effectiveStep).roundToLong()
-                                if (target != currentFrequency) currentOnTune(target)
-                            }
-                            lastAngle = angle
-                            lastX = pos.x
-                            lastY = pos.y
-                            change.consume()
-                        }
-                    } finally {
+                var finished = false
+                fun finishOnce() {
+                    if (!finished) {
+                        finished = true
                         currentOnFinish()
                     }
+                }
+                try {
+                var dragging = false
+                var startFrequency = 0L
+                var lastAngle = 0f
+                var accumulatedAngle = 0f
+                var tangentialPath = 0f
+                var radialPath = 0f
+                var lastX = 0f
+                var lastY = 0f
+                while (true) {
+                    val event = awaitPointerEvent()
+                    // Mouse wheel tunes even without a pointer down. A notch is
+                    // normally 120 units; two fine steps per notch keeps the
+                    // wheel smooth without skipping frequencies.
+                    val scroll = event.changes.firstOrNull { it.scrollDelta != Offset.Zero }
+                    if (scroll != null) {
+                        val delta = if (scroll.scrollDelta.y != 0f) scroll.scrollDelta.y else scroll.scrollDelta.x
+                        val notches = delta / 120f
+                        if (notches != 0f) {
+                            val target = (currentFrequency + (notches.toDouble() * effectiveStep * 2.0).roundToLong())
+                                .coerceAtLeast(0L)
+                            if (target != currentFrequency) currentOnTune(target)
+                        }
+                        scroll.consume()
+                        continue
+                    }
+                    val pressed = event.changes.filter { it.pressed }
+                    if (pressed.isEmpty()) {
+                        if (dragging) {
+                            dragging = false
+                            finishOnce()
+                        }
+                        if (event.changes.isEmpty()) break
+                        continue
+                    }
+                    val change = pressed.first()
+                    if (!dragging) {
+                        val size = sizeState
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        startFrequency = currentFrequency
+                        lastAngle = atan2(change.position.y - cy, change.position.x - cx).toFloat()
+                        accumulatedAngle = 0f
+                        tangentialPath = 0f
+                        radialPath = 0f
+                        lastX = change.position.x
+                        lastY = change.position.y
+                        dragging = true
+                        change.consume()
+                        continue
+                    }
+                    val pos = change.position
+                    val angle = atan2(
+                        pos.y - sizeState.height / 2f,
+                        pos.x - sizeState.width / 2f,
+                    ).toFloat()
+                    var deltaAngle = angle - lastAngle
+                    deltaAngle = atan2(sin(deltaAngle), cos(deltaAngle)).toFloat()
+                    val dx = pos.x - lastX
+                    val dy = pos.y - lastY
+                    val radialMove = abs(dx * cos(angle) + dy * sin(angle))
+                    val tangentialMove = abs(-dx * sin(angle) + dy * cos(angle))
+                    tangentialPath += tangentialMove
+                    radialPath += radialMove
+                    if (tangentialPath > radialPath * 2.5f && tangentialPath > 24f && abs(deltaAngle) > 0.001f) {
+                        accumulatedAngle += deltaAngle
+                        val target = knobFrequency(startFrequency, accumulatedAngle, effectiveStep)
+                        if (target != currentFrequency) currentOnTune(target)
+                    }
+                    lastAngle = angle
+                    lastX = pos.x
+                    lastY = pos.y
+                    change.consume()
+                }
+                } finally {
+                    finishOnce()
+                }
                 }
             },
     ) {

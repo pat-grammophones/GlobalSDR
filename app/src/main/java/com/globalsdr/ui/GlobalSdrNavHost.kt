@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.globalsdr.ServiceLocator
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.ui.map.MapScreen
 import com.globalsdr.ui.receiver.ReceiverScreen
 import com.globalsdr.ui.receiver.ReceiverViewModel
@@ -22,6 +23,7 @@ fun GlobalSdrNavHost() {
     val repo = ServiceLocator.receiverRepository
     var selected by remember { mutableStateOf<SdrReceiver?>(null) }
     var autoSelected by remember { mutableStateOf(false) }
+    var pendingTuning by remember { mutableStateOf<Pair<Long, DemodMode>?>(null) }
     LaunchedEffect(Unit) {
         repo.initialize()
         val last = repo.lastReceiverHash()
@@ -55,9 +57,21 @@ fun GlobalSdrNavHost() {
         }
         ReceiverScreen(
             receiver = target,
-            onBack = { selected = null },
+            onBack = {
+                selected = null
+                pendingTuning = null
+            },
             onOpenDiagnostics = { showDiagnostics = true },
             viewModel = receiverViewModel,
+            initialTuning = pendingTuning,
+            onOpenReceiver = {
+                selected = it
+                pendingTuning = null
+            },
+            onOpenMarkerTuning = { receiver, frequencyHz, mode ->
+                selected = receiver
+                pendingTuning = frequencyHz to mode
+            },
         )
     }
 }

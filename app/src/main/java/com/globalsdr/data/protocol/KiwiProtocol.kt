@@ -25,6 +25,8 @@ object KiwiProtocol {
         DemodMode.CW -> "cw"
         DemodMode.FM, DemodMode.NFM -> "nfm"
         DemodMode.WFM -> "wfm"
+        // Digital modes Kiwi may pass through; the server decides what it supports.
+        else -> mode.name.lowercase()
     }
 
     fun cuts(mode: DemodMode, bandwidthHz: Int): Pair<Int, Int> {

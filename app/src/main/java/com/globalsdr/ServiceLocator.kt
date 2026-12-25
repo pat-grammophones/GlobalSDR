@@ -38,4 +38,11 @@ object ServiceLocator {
     val connectToReceiver: ConnectToReceiver by lazy { ConnectToReceiver(okHttp, receiverRepository) }
     val discoverReceivers: DiscoverReceivers by lazy { DiscoverReceivers(receiverRepository) }
     val playbackEngine: PlaybackEngine by lazy { PlaybackEngine(app, connectToReceiver, audioPipeline) }
+    val markerFetcher: com.globalsdr.data.markers.MarkerFetcher by lazy { com.globalsdr.data.markers.MarkerFetcher(okHttp) }
+    val markerRepository: com.globalsdr.data.markers.MarkerRepository by lazy {
+        com.globalsdr.data.markers.MarkerRepository(
+            com.globalsdr.data.markers.SharedPreferencesMarkerStore(app),
+            markerFetcher,
+        )
+    }
 }

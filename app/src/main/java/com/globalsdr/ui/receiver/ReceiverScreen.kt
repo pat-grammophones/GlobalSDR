@@ -131,20 +131,35 @@ fun ReceiverScreen(
     onBack: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     viewModel: ReceiverViewModel,
+    initialTuning: Pair<Long, DemodMode>? = null,
+    onOpenReceiver: (SdrReceiver) -> Unit = {},
+    onOpenMarkerTuning: (SdrReceiver, Long, DemodMode) -> Unit = { _, _, _ -> },
+    onOpenMarkers: () -> Unit = {},
 ) {
-    LaunchedEffect(receiver) { viewModel.open(receiver) }
+    LaunchedEffect(receiver, initialTuning) {
+        if (initialTuning != null) {
+            viewModel.openWithTuning(receiver, initialTuning.first, initialTuning.second)
+        } else {
+            viewModel.open(receiver)
+        }
+    }
 
     var showFrequencies by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var showBand by remember { mutableStateOf(false) }
     var showSheet by remember { mutableStateOf<RadioTab?>(null) }
     var showWebDialog by remember { mutableStateOf(false) }
+    var showMarkers by remember { mutableStateOf(false) }
     var fineTuning by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(RadioTab.DIAL) }
     val sheetState = rememberModalBottomSheetState()
     val compact = LocalConfiguration.current.screenWidthDp < 840
     val isWeb = receiver.protocol == com.globalsdr.domain.model.SdrProtocol.WEBSDR
     val strings = LocalStrings.current
+    val markerCount by ServiceLocator.markerRepository.markers.collectAsStateWithLifecycle()
+    val currentMarkerCount = remember(markerCount, receiver.urlHash) {
+        markerCount.count { it.serverKey == receiver.urlHash }
+    }
 
     Scaffold(
         topBar = {
@@ -155,6 +170,8 @@ fun ReceiverScreen(
                 onBack = onBack,
                 onOpenDiagnostics = onOpenDiagnostics,
                 onWebClick = { showWebDialog = true },
+                onOpenMarkers = { showMarkers = true },
+                markerCount = currentMarkerCount,
             )
         },
         bottomBar = {
@@ -238,6 +255,28 @@ fun ReceiverScreen(
                 }
             }
         }
+    }
+
+    if (showMarkers) {
+        MarkersScreen(
+            onClose = { showMarkers = false },
+            onOpenWithTuning = { server, frequencyHz, mode ->
+                showMarkers = false
+                onOpenMarkerTuning(server, frequencyHz, mode)
+            },
+            onOpenReceiver = { server ->
+                showMarkers = false
+                onOpenReceiver(server)
+            },
+            onTuneFavorite = { frequencyHz, mode ->
+                viewModel.tune(frequencyHz, mode)
+                showMarkers = false
+            },
+            markerRepository = ServiceLocator.markerRepository,
+            receiverRepository = ServiceLocator.receiverRepository,
+            frequencyRepository = ServiceLocator.frequencyRepository,
+            currentReceiver = receiver,
+        )
     }
 
     if (showFrequencies) {
@@ -385,6 +424,8 @@ private fun RadioTopBar(
     onBack: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onWebClick: () -> Unit,
+    onOpenMarkers: () -> Unit,
+    markerCount: Int,
 ) {
     val strings = LocalStrings.current
     val streaming = viewModel.state == ConnectionState.STREAMING
@@ -408,6 +449,15 @@ private fun RadioTopBar(
             StatusDot(isWeb || streaming, RadioBlue, if (isWeb) strings[StringKey.StatusWeb] else strings[StringKey.StatusAudio])
             if (!isWeb) {
                 TextButton(onClick = onWebClick) { Text(strings[StringKey.StatusWeb], color = RadioBlue, fontSize = 10.sp) }
+            }
+            TextButton(onClick = onOpenMarkers) {
+                Text(
+                    text = if (markerCount > 0) "${strings[StringKey.Markers]} $markerCount" else strings[StringKey.Markers],
+                    color = RadioAmber,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
             }
             TextButton(onClick = onOpenDiagnostics) { Text(strings[StringKey.DiagShort], color = RadioTextDim, fontSize = 10.sp) }
         }
@@ -1182,8 +1232,6 @@ private fun ScopeColumn(
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     var totalHeightPx by remember { mutableStateOf(0) }
     var headerHeightPx by remember { mutableStateOf(0) }
-    var waterfallHeightPx by remember { mutableStateOf(0f) }
-    var userAdjusted by remember { mutableStateOf(false) }
     val dragStartHeightPx = remember { mutableFloatStateOf(0f) }
     val dragAccumY = remember { mutableFloatStateOf(0f) }
     val spectrumDp = if (compact) 100.dp else 150.dp
@@ -1202,12 +1250,14 @@ private fun ScopeColumn(
         with(density) { rulerDp.toPx() }
     val minWaterfallPx = with(density) { minWaterfallDp.dp.toPx() }
     val maxWaterfallPx = (totalHeightPx - waterfallTopPx).coerceAtLeast(minWaterfallPx)
+    val availableWaterfallPx = (totalHeightPx - waterfallTopPx).coerceAtLeast(minWaterfallPx)
+    // The height is a persisted fraction of the scope, so it survives rotation,
+    // process death and switching to another server (each server keeps its own).
     val defaultWaterfallPx =
-        if (maxWaterfallPx > minWaterfallPx) {
-            minWaterfallPx + (maxWaterfallPx - minWaterfallPx) * 0.5f
-        } else {
-            minWaterfallPx
-        }
+        (viewModel.waterfallFraction * availableWaterfallPx).coerceIn(minWaterfallPx, maxWaterfallPx)
+    val activeKey = viewModel.receiver?.urlHash ?: ""
+    var userAdjusted by remember(activeKey) { mutableStateOf(false) }
+    var waterfallHeightPx by remember(activeKey) { mutableFloatStateOf(0f) }
     val currentWaterfallPx = if (userAdjusted) waterfallHeightPx else defaultWaterfallPx
     val currentWaterfallDp = (currentWaterfallPx / density.density).coerceIn(
         minWaterfallDp,
@@ -1259,6 +1309,8 @@ private fun ScopeColumn(
                 onTune = { freq, mode -> viewModel.tune(freq, mode) },
                 compactHeight = true,
                 onHeightChanged = { rows -> bookmarkRows = rows },
+                activeFrequencyHz = viewModel.frequency,
+                activeMode = viewModel.mode,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1278,8 +1330,22 @@ private fun ScopeColumn(
                                 .coerceIn(currentMinWaterfallPx, currentMaxWaterfallPx)
                             userAdjusted = true
                         },
-                        onDragEnd = { dragAccumY.floatValue = 0f },
-                        onDragCancel = { dragAccumY.floatValue = 0f },
+                        onDragEnd = {
+                            if (dragAccumY.floatValue != 0f) {
+                                val fraction = (waterfallHeightPx / availableWaterfallPx)
+                                    .coerceIn(0.12f, 0.88f)
+                                viewModel.setWaterfallHeight(fraction)
+                            }
+                            dragAccumY.floatValue = 0f
+                        },
+                        onDragCancel = {
+                            if (dragAccumY.floatValue != 0f) {
+                                val fraction = (waterfallHeightPx / availableWaterfallPx)
+                                    .coerceIn(0.12f, 0.88f)
+                                viewModel.setWaterfallHeight(fraction)
+                            }
+                            dragAccumY.floatValue = 0f
+                        },
                     )
                 },
         ) {

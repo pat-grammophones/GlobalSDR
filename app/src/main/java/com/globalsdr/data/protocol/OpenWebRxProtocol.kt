@@ -24,8 +24,24 @@ object OpenWebRxProtocol {
         "nfm" -> DemodMode.NFM
         "fm" -> DemodMode.FM
         "wfm" -> DemodMode.WFM
+        "dmr" -> DemodMode.DMR
+        "dstar" -> DemodMode.DSTAR
+        "ysf" -> DemodMode.YSF
+        "fusion" -> DemodMode.FUSION
+        "psk" -> DemodMode.PSK
+        "rtty" -> DemodMode.RTTY
+        "ft8" -> DemodMode.FT8
+        "ft4" -> DemodMode.FT4
+        "js8" -> DemodMode.JS8
+        "wspr" -> DemodMode.WSPR
+        "jt9" -> DemodMode.JT9
+        "aprs" -> DemodMode.APRS
+        "wins" -> DemodMode.WINS
         else -> DemodMode.USB
     }
+
+    /** Best-effort mode for a raw server string; the raw string is preserved by callers. */
+    fun parseModeOrUnknown(value: String): DemodMode = parseMode(value)
 
     /**
      * Parses the server's {"type":"bookmarks","value":[...]} payload.
@@ -39,16 +55,18 @@ object OpenWebRxProtocol {
             val b = arr.optJSONObject(i) ?: continue
             val freq = b.optLong("frequency", 0L)
             if (freq <= 0L) continue
+            val rawMod = b.optString("modulation", "").trim()
             val name = b.optString("name").ifEmpty { b.optString("description") }
             if (name.isEmpty()) continue
             out.add(
                 ServerBookmark(
                     frequencyHz = freq,
-                    modulation = parseMode(b.optString("modulation", "am")),
+                    modulation = parseMode(rawMod),
                     name = name,
                     description = b.optString("description"),
                     underlying = b.optString("underlying"),
                     scannable = b.optBoolean("scannable", false),
+                    modulationRaw = rawMod,
                 ),
             )
         }

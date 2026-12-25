@@ -25,6 +25,10 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
 
+/** Waterfall heights are stored as a fraction of the scope; keep old or hand-edited
+ * values inside the range the UI can actually render. */
+internal fun clampWaterfallFraction(value: Float): Float = value.coerceIn(0.12f, 0.88f)
+
 class ReceiverRepository(
     private val context: Context,
     private val api: ReceiverApi,
@@ -202,6 +206,16 @@ class ReceiverRepository(
         val mode = prefs.getString("tune_mode_$urlHash", null)
             ?.let { runCatching { DemodMode.valueOf(it) }.getOrNull() } ?: return null
         return frequency to mode
+    }
+
+    /** Persisted waterfall height as a fraction of the available scope height. */
+    fun loadWaterfallFraction(urlHash: String): Float? {
+        val value = prefs.getFloat("waterfall_frac_$urlHash", Float.NaN)
+        return value.takeIf { !it.isNaN() && it > 0f && it < 1f }?.let(::clampWaterfallFraction)
+    }
+
+    suspend fun saveWaterfallFraction(urlHash: String, fraction: Float) = withContext(Dispatchers.IO) {
+        prefs.edit { putFloat("waterfall_frac_$urlHash", clampWaterfallFraction(fraction)) }
     }
 
     fun lastReceiverHash(): String? = prefs.getString(LAST_RECEIVER, null)

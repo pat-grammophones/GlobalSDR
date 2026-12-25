@@ -50,11 +50,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import android.os.Handler
-import android.os.Looper
-import android.view.View
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -115,55 +113,6 @@ import kotlin.math.sqrt
 
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
-/**
- * A plain View drawn above the MapView. Compose drawing under an AndroidView
- * stays below the map surface, so markers are drawn here as a View overlay;
- * the MapLibre dot/annotation layers underneath are covered by these circles.
- */
-class MarkerOverlayView(context: Context) : View(context) {
-    var map: MapLibreMap? = null
-    var receivers: List<SdrReceiver> = emptyList()
-    private val handler = Handler(Looper.getMainLooper())
-    private val redraw = object : Runnable {
-        override fun run() {
-            invalidate()
-            handler.postDelayed(this, 1000)
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        handler.post(redraw)
-    }
-
-    override fun onDetachedFromWindow() {
-        handler.removeCallbacks(redraw)
-        super.onDetachedFromWindow()
-    }
-
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        val m = map ?: return
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val stroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = 2f * resources.displayMetrics.density
-        }
-        val density = resources.displayMetrics.density
-        receivers.forEach { r ->
-            val lat = r.lat ?: return@forEach
-            val lon = r.lon ?: return@forEach
-            val p = m.projection.toScreenLocation(LatLng(lat, lon))
-            if (p.x in 0f..width.toFloat() && p.y in 0f..height.toFloat()) {
-                val radius = 16f * density
-                paint.color = if (r.online) android.graphics.Color.rgb(0, 230, 118) else android.graphics.Color.rgb(255, 82, 82)
-                canvas.drawCircle(p.x, p.y, radius, paint)
-                paint.color = android.graphics.Color.WHITE
-                canvas.drawCircle(p.x, p.y, radius, stroke)
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
@@ -188,7 +137,6 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     var location by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     val mapView = remember { MapView(context) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var overlayView by remember { mutableStateOf<MarkerOverlayView?>(null) }
     var styleReady by remember { mutableStateOf(false) }
     var listenerAttached by remember { mutableStateOf(false) }
     var cameraInitialized by remember { mutableStateOf(false) }
@@ -505,17 +453,6 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                     }
                 } else {
                     AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-                    AndroidView(
-                        factory = { ctx -> MarkerOverlayView(ctx).also { overlayView = it } },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    LaunchedEffect(map, receivers) {
-                        overlayView?.let {
-                            it.map = map
-                            it.receivers = receivers
-                            it.invalidate()
-                        }
-                    }
                     if (visible.isEmpty()) {
                         Column(
                             modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -869,6 +806,11 @@ private fun ReceiverTile(
                 "${protocolLabel(receiver.protocol, strings)} · ${receiver.displayLocation} · ${receiver.band?.let { bandLabel(it, strings) } ?: strings[StringKey.UnknownBand]}",
                 style = MaterialTheme.typography.bodySmall,
             )
+            Text(
+                "${receiver.host}:${receiver.port}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(if (receiver.online) strings[StringKey.OnlineStatus] else strings[StringKey.OfflineUnknown], style = MaterialTheme.typography.labelSmall)
             Row(
                 Modifier.padding(top = 6.dp),
@@ -920,7 +862,7 @@ private fun renderReceivers(
         "points-KIWI", "points-OPENWEBRX", "points-WEBSDR", "points-WEB888", "points-FMDX",
         "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
         "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
-        "receiver-dots", "receiver-hits", "receiver-selected", "raw-dot",
+        "receiver-dots", "receiver-dots-online", "receiver-dots-offline", "receiver-hit", "receiver-hits", "receiver-selected", "raw-dot",
         // MapLibre's annotation points layer painted black markers over the
         // receiver dots; drop it so the bright dots are the visible markers.
         "org.maplibre.annotations.points",
@@ -949,16 +891,31 @@ private fun renderReceivers(
         "WEB888" to "#7B4FB5",
         "FMDX" to "#B23A3A",
     )
-    // Solid bright green: the status expression was not honoured by this
-    // MapLibre build and the dots painted black, so the markers are
-    // unreadable. Status colours can be revisited once a solid fill proves.
-    val colorExpression = Expression.literal("#00E676")
+    // Two filtered dot layers: online green, offline red. Filters are
+    // honoured by this MapLibre build (unlike a colour expression), so the
+    // status is visible on the map itself.
+    listOf(
+        "receiver-dots-online" to true,
+        "receiver-dots-offline" to false,
+    ).forEach { (layer, online) ->
+        style.addLayer(
+            CircleLayer(layer, "receivers-raw")
+                .withProperties(
+                    PropertyFactory.circleColor(if (online) "#00E676" else "#FF5252"),
+                    PropertyFactory.circleRadius(10f),
+                    PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
+                    PropertyFactory.circleStrokeWidth(2f),
+                )
+                .withFilter(Expression.eq(Expression.get("online"), online)),
+        )
+    }
+    // Transparent hit layer so taps work between the two coloured layers.
     style.addLayer(
-        CircleLayer("receiver-dots", "receivers-raw").withProperties(
-            PropertyFactory.circleColor(colorExpression),
-            PropertyFactory.circleRadius(10f),
-            PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
-            PropertyFactory.circleStrokeWidth(2f),
+        CircleLayer("receiver-hit", "receivers-raw").withProperties(
+            PropertyFactory.circleColor("#00000000"),
+            PropertyFactory.circleRadius(20f),
+            PropertyFactory.circleStrokeColor("#00000000"),
+            PropertyFactory.circleStrokeWidth(1f),
         ),
     )
     // Highlight ring for the server selected in the list or on the map.
@@ -980,54 +937,7 @@ private fun renderReceivers(
     Log.d("MapTap", "markers features=${features.size} geojson=${geoJson.toString().length}")
 }
 
-private val RECEIVER_LAYERS = listOf("receiver-dots")
-
-/**
- * Draws the receiver markers as bright Compose circles on top of the map.
- * The MapLibre dot/annotation layers have repeatedly painted black markers
- * in this build; this overlay is drawn last so the markers are always visible
- * and tappable positions match the map projection.
- */
-@Composable
-fun MarkerOverlay(
-    map: MapLibreMap?,
-    receivers: List<SdrReceiver>,
-    modifier: Modifier = Modifier,
-) {
-    var version by remember { mutableStateOf(0) }
-    LaunchedEffect(map) {
-        val m = map ?: return@LaunchedEffect
-        while (true) {
-            version++
-            delay(500)
-        }
-    }
-    key(version) {
-        Canvas(modifier) {
-            val m = map ?: return@Canvas
-            receivers.forEach { r ->
-                val lat = r.lat ?: return@forEach
-                val lon = r.lon ?: return@forEach
-                val p = m.projection.toScreenLocation(LatLng(lat, lon))
-                if (p.x in 0f..size.width && p.y in 0f..size.height) {
-                    val center = Offset(p.x, p.y)
-                    val radius = 16.dp.toPx()
-                    drawCircle(
-                        color = if (r.online) Color(0xFF00E676) else Color(0xFFFF5252),
-                        center = center,
-                        radius = radius,
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        center = center,
-                        radius = radius,
-                        style = Stroke(width = 2f * density),
-                    )
-                }
-            }
-        }
-    }
-}
+private val RECEIVER_LAYERS = listOf("receiver-dots-online", "receiver-dots-offline", "receiver-hit")
 
 /**
  * v13 has no per-layer click listeners, so taps are resolved by querying the

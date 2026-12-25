@@ -240,6 +240,9 @@ class ReceiverViewModel(
     /** Active receiver filter bandwidth; symmetric around [frequency]. */
     var filterBandwidthHz by mutableStateOf(FilterBandwidth.defaultFor(mode))
         private set
+    /** Waterfall height as a fraction of the available scope height, persisted per receiver. */
+    var waterfallFraction by mutableStateOf(0.45f)
+        private set
     var entries by mutableStateOf<List<FrequencyEntry>>(emptyList())
     var isReconnecting by mutableStateOf(false)
         private set
@@ -304,6 +307,7 @@ class ReceiverViewModel(
     private var userStopped = false
     private var targetHash: String? = null
     private var restoreDone = false
+    private var pendingTuning: Pair<Long, DemodMode>? = null
     private var bandwidthJob: Job? = null
     private var pendingBandwidthHz: Int? = null
 
@@ -313,10 +317,11 @@ class ReceiverViewModel(
         }
     }
 
-    fun open(receiver: SdrReceiver) {
+    fun open(receiver: SdrReceiver, tuneTo: Pair<Long, DemodMode>? = null) {
         this.receiver = receiver
         targetHash = receiver.urlHash
         restoreDone = false
+        pendingTuning = tuneTo
         error = null
         frequencyError = null
         // Drop the previous receiver's waterfall immediately; the new connection
@@ -328,13 +333,22 @@ class ReceiverViewModel(
         waterfallReset++
         waterfallFullStartHz = 0
         waterfallFullSpanHz = 0
+        waterfallFraction = repository.loadWaterfallFraction(receiver.urlHash) ?: 0.45f
         displayInitialized = false
         lastWaterfallRow = null
         lastWaterfallTime = 0L
         waterfallAccMs = 0L
         frequency = receiver.defaultFrequencyHz ?: frequency
         val defaultMode = receiver.defaultMode
-        if (defaultMode != null) {
+        if (tuneTo != null) {
+            // A marker tune wins over the receiver default: start on the exact
+            // frequency/mode so the UI and the first stream agree.
+            frequency = tuneTo.first
+            if (tuneTo.second != mode) {
+                filterBandwidthHz = FilterBandwidth.defaultFor(tuneTo.second)
+                mode = tuneTo.second
+            }
+        } else if (defaultMode != null) {
             if (defaultMode != mode) {
                 // A receiver default is a mode change: start from its filter default.
                 filterBandwidthHz = FilterBandwidth.defaultFor(defaultMode)
@@ -356,6 +370,19 @@ class ReceiverViewModel(
         autoReconnectJob = null
         viewModelScope.launch { repository.setLastReceiver(receiver.urlHash) }
         connectTo()
+    }
+
+    fun openWithTuning(receiver: SdrReceiver, frequencyHz: Long, mode: DemodMode) {
+        open(receiver, frequencyHz to mode)
+    }
+
+    fun setWaterfallHeight(fraction: Float) {
+        val clamped = fraction.coerceIn(0.12f, 0.88f)
+        waterfallFraction = clamped
+        val hash = receiver?.urlHash
+        if (hash != null) {
+            viewModelScope.launch { repository.saveWaterfallFraction(hash, clamped) }
+        }
     }
 
     fun connectTo() {
@@ -533,7 +560,30 @@ class ReceiverViewModel(
                     val hash = targetHash
                     if (st == ConnectionState.STREAMING && !restoreDone && hash != null) {
                         restoreDone = true
+                        val targetReceiver = receiver
                         viewModelScope.launch {
+                            val pending = pendingTuning
+                            if (pending != null && targetReceiver === receiver) {
+                                // An explicit marker tune wins over the restored tuning.
+                                pendingTuning = null
+                                val (pendingFreq, pendingMode) = pending
+                                val pendingError = rangeError(pendingFreq)
+                                if (pendingError != null) {
+                                    frequencyError = pendingError
+                                    frequency = connection?.currentFrequency?.value ?: frequency
+                                    mode = connection?.demodMode?.value ?: mode
+                                } else {
+                                    frequencyError = null
+                                    if (pendingMode != mode) {
+                                        filterBandwidthHz = FilterBandwidth.defaultFor(pendingMode)
+                                    }
+                                    frequency = pendingFreq
+                                    mode = pendingMode
+                                    syncActiveVfo()
+                                    connection?.tune(pendingFreq, pendingMode, filterBandwidthHz)
+                                }
+                                return@launch
+                            }
                             val saved = receiver?.defaultFrequencyHz?.let { freq -> receiver?.defaultMode?.let { freq to it } }
                                 ?: repository.loadTuning(hash)
                             if (saved != null) {

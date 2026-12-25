@@ -3,11 +3,14 @@
  */
 package com.globalsdr.ui.receiver
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -78,6 +83,8 @@ private data class PlacedBookmark(
     val centerPx: Float,
     val row: Int,
     val pillWidthPx: Float,
+    val clamped: Boolean = false,
+    val active: Boolean = false,
 )
 
 private data class BookmarkLayout(
@@ -125,6 +132,8 @@ private fun computeLayout(
     chipReservePx: Float,
     measurer: TextMeasurer,
     style: TextStyle,
+    activeFrequencyHz: Long = 0L,
+    activeMode: DemodMode? = null,
 ): BookmarkLayout {
     if (widthPx <= 0 || bandSpanHz <= 0L) return BookmarkLayout(emptyList(), emptyList())
     val available = widthPx - 2 * padPx - chipReservePx
@@ -143,7 +152,12 @@ private fun computeLayout(
         val center = if (bandSpanHz > 0L) {
             (bm.frequencyHz - bandStartHz).toFloat() / bandSpanHz * widthPx
         } else 0f
-        PlacedBookmark(bm, text, center, 0, pillWidth)
+        val left = center - pillWidth / 2f
+        val clamped = left < 0f || left + pillWidth > widthPx
+        val active = activeFrequencyHz > 0L &&
+            bm.frequencyHz == activeFrequencyHz &&
+            (activeMode == null || bm.modulation == activeMode)
+        PlacedBookmark(bm, text, center, 0, pillWidth, clamped, active)
     }
         .filter { it.centerPx + it.pillWidthPx / 2f >= 0f && it.centerPx - it.pillWidthPx / 2f <= widthPx }
         .sortedBy { it.centerPx }
@@ -179,6 +193,8 @@ fun BookmarkRow(
     alignBottom: Boolean = false,
     compactHeight: Boolean = false,
     onHeightChanged: (Int) -> Unit = {},
+    activeFrequencyHz: Long = 0L,
+    activeMode: DemodMode? = null,
     modifier: Modifier = Modifier,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -206,6 +222,8 @@ fun BookmarkRow(
         gapPx,
         measurer,
         style,
+        activeFrequencyHz,
+        activeMode,
     ) {
         val plain = computeLayout(
             bookmarks,
@@ -218,6 +236,8 @@ fun BookmarkRow(
             0f,
             measurer,
             style,
+            activeFrequencyHz,
+            activeMode,
         )
         if (plain.hidden.isEmpty()) {
             plain
@@ -233,6 +253,8 @@ fun BookmarkRow(
                 chipReservePx,
                 measurer,
                 style,
+                activeFrequencyHz,
+                activeMode,
             )
             if (withChip.hidden.size < plain.hidden.size) withChip else plain
         }
@@ -256,11 +278,13 @@ fun BookmarkRow(
             .background(StripNavy),
     ) {
         layout.placed.forEach { item ->
-            val leftPx = item.centerPx - item.pillWidthPx / 2f
+            val leftPx = (item.centerPx - item.pillWidthPx / 2f)
+                .coerceIn(0f, (widthPx - item.pillWidthPx).coerceAtLeast(0f))
             val top = StripPadding + rowOffset + RowItemHeight * item.row
             BookmarkPill(
                 text = item.text,
                 pillWidthPx = item.pillWidthPx,
+                active = item.active,
                 modifier = Modifier
                     .offset(x = with(density) { leftPx.toDp() }, y = top)
                     .combinedClickable(
@@ -271,6 +295,34 @@ fun BookmarkRow(
                     ),
             )
         }
+
+        Canvas(
+            modifier = Modifier.fillMaxSize(),
+            onDraw = {
+                layout.placed.forEach { item ->
+                    val x = item.centerPx
+                    val baseY = size.height - 1f
+                    val half = 3.dp.toPx()
+                    drawPath(
+                        Path().apply {
+                            moveTo(x - half, baseY)
+                            lineTo(x + half, baseY)
+                            lineTo(x, baseY - 5.dp.toPx())
+                            close()
+                        },
+                        color = if (item.active) Color.White else LabelOlive,
+                    )
+                    if (item.clamped) {
+                        drawLine(
+                            LabelOlive.copy(alpha = 0.45f),
+                            Offset(x, baseY - 20.dp.toPx()),
+                            Offset(x, baseY),
+                            strokeWidth = 1f,
+                        )
+                    }
+                }
+            },
+        )
 
         if (layout.hidden.isNotEmpty()) {
             val chipY = StripPadding + RowItemHeight * (MAX_ROWS - 1)
@@ -373,6 +425,7 @@ fun BookmarkRow(
 private fun BookmarkPill(
     text: String,
     pillWidthPx: Float,
+    active: Boolean = false,
     modifier: Modifier,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -380,10 +433,21 @@ private fun BookmarkPill(
     Box(
         modifier = modifier.size(width = widthDp, height = LabelHeight + TriangleHeight),
     ) {
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "bookmarkPill")
         Surface(
-            color = LabelOlive,
+            color = if (pressed) Color(0xFFD6BE63) else LabelOlive,
             shape = RoundedCornerShape(3.dp),
-            modifier = Modifier.fillMaxWidth().height(LabelHeight),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(LabelHeight)
+                .scale(scale)
+                .border(
+                    width = if (active) 1.5.dp else 0.dp,
+                    color = if (active) Color.White else Color.Transparent,
+                    shape = RoundedCornerShape(3.dp),
+                ),
         ) {
             Box(
                 modifier = Modifier
