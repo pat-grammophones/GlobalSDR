@@ -9,8 +9,6 @@ import androidx.core.content.edit
 import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.domain.model.ServerBookmark
 import org.json.JSONArray
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * Persistent marker cache, one JSON array in SharedPreferences. A failed

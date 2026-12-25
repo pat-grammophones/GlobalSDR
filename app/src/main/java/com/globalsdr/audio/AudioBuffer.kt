@@ -3,7 +3,6 @@
  */
 package com.globalsdr.audio
 
-import android.util.Log
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -14,7 +13,6 @@ class AudioBuffer(
     constructor(capacity: Int) : this(capacity, 44_100)
     private val queue = ArrayBlockingQueue<ByteArray>(capacity)
     @Volatile private var closed = false
-    private var writes = 0
     private var queuedBytes = 0
 
     @Synchronized
@@ -29,13 +27,13 @@ class AudioBuffer(
             queuedBytes -= old.size
         }
         queuedBytes += chunk.size
-        if (++writes % 20 == 0) Log.d("Audio", "buf writes=$writes size=${queue.size} bytes=$queuedBytes")
     }
 
     fun read(timeoutMillis: Long = 500): ByteArray? {
         if (closed) return null
         val chunk = queue.poll(timeoutMillis, TimeUnit.MILLISECONDS) ?: return null
-        queuedBytes -= chunk.size
+        // Not around poll(): holding the lock while waiting would block writers.
+        synchronized(this) { queuedBytes = (queuedBytes - chunk.size).coerceAtLeast(0) }
         return chunk
     }
 

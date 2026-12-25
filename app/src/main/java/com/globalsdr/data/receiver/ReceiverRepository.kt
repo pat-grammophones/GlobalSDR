@@ -7,13 +7,13 @@ import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
 import com.globalsdr.domain.model.DemodMode
-import com.globalsdr.domain.model.ReceiverUrl
 import com.globalsdr.domain.model.SdrProtocol
 import com.globalsdr.domain.model.SdrReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -120,6 +120,18 @@ class ReceiverRepository(
                 }
             }
         }.getOrDefault(false)
+    }
+
+    /** Saves a batch of check results, keyed by receiver URL, with a single write. */
+    suspend fun markOnline(results: Map<String, Boolean>) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val updated = _receivers.updateAndGet { list ->
+            list.map { receiver ->
+                val online = results[receiver.url] ?: return@map receiver
+                receiver.copy(online = online, lastChecked = now)
+            }
+        }
+        save(updated)
     }
 
     suspend fun markOnline(receiver: SdrReceiver, online: Boolean) {

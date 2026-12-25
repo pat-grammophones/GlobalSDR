@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,10 +51,7 @@ import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.i18n.LocalStrings
 import com.globalsdr.i18n.StringKey
 import com.globalsdr.ui.theme.RadioAmber
-import com.globalsdr.ui.theme.RadioBorder
 import com.globalsdr.ui.theme.RadioGreen
-import com.globalsdr.ui.theme.RadioPanelHigh
-import com.globalsdr.ui.theme.RadioPanelLow
 import com.globalsdr.ui.theme.RadioRed
 import com.globalsdr.ui.theme.RadioText
 import com.globalsdr.ui.theme.RadioTextDim

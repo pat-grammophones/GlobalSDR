@@ -3,7 +3,6 @@
  */
 package com.globalsdr.diagnostics
 
-import kotlin.math.abs
 
 /**
  * Detects sudden isolated amplitude peaks in a dB trace.

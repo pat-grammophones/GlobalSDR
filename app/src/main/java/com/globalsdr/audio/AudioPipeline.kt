@@ -56,7 +56,11 @@ class AudioPipeline(
             val sample = (chunk[i].toInt() and 0xFF) or (chunk[i + 1].toInt() shl 8)
             val v = if (abs(sample) > threshold) {
                 val sign = if (sample >= 0) 1 else -1
-                val limited = (threshold / (1.0 + (abs(sample) - threshold) / threshold)).toInt()
+                // Compress only the part above the threshold into the remaining
+                // headroom, so a louder input never comes out quieter.
+                val over = (abs(sample) - threshold).toDouble()
+                val headroom = 32_767.0 - threshold
+                val limited = (threshold + over / (1.0 + over / headroom)).toInt()
                 (sign * limited).coerceIn(-32768, 32767)
             } else sample
             chunk[i] = v.toByte()

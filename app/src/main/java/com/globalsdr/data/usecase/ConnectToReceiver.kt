@@ -8,9 +8,9 @@ import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.FailureType
 import com.globalsdr.domain.model.SdrProtocol
 import com.globalsdr.domain.model.SdrReceiver
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
-import kotlin.math.max
 
 class SdrConnectionException(
     message: String,
@@ -43,8 +43,11 @@ open class ConnectToReceiver(
                 runCatching { connection.disconnect() }
                 lastError = IllegalStateException("Protocol ${candidate.protocol} did not reach streaming state")
             } catch (e: Exception) {
-                lastError = e
                 runCatching { connection.disconnect() }
+                // Stop here if the caller gave up. A connect timeout does not
+                // cancel the caller, so it still falls through to the fallback.
+                currentCoroutineContext().ensureActive()
+                lastError = e
                 if (index > 0) {
                     println("GlobalSDR: protocol fallback from ${receiver.protocol} to ${candidate.protocol}: ${e.message}")
                 }

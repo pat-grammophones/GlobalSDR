@@ -8,8 +8,13 @@ import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.diagnostics.SpikeJournal
 import com.globalsdr.diagnostics.SystemDiagnostics
 import com.globalsdr.domain.model.WaterfallFrame
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 open class KiwiConnection(
@@ -19,6 +24,14 @@ open class KiwiConnection(
 
     @Volatile private var setupSent = false
     private var audioRate = 12_000
+    private var serverBandwidthHz = 30_000_000L
+    private val keepaliveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var keepaliveJob: Job? = null
+
+    override suspend fun disconnect() {
+        keepaliveJob?.cancel()
+        super.disconnect()
+    }
 
     override fun audioUrl(ts: Long): String = wsUrl(receiver, "/ws/kiwi/$ts/SND")
 
@@ -45,12 +58,14 @@ open class KiwiConnection(
             val wf = KiwiProtocol.parseWaterfallFrame(frame) ?: return
             val frameNumber = nextFrameNumber()
             val now = System.currentTimeMillis()
-            val startHz = (currentFrequency.value - 1_500_000L).coerceAtLeast(0)
+            // At zoom 0 the row covers the receiver's whole band, starting at 0 Hz.
+            val startHz = 0L
+            val spanHz = serverBandwidthHz
             emitWaterfall(
                 WaterfallFrame(
                     timestamp = now,
                     frequencyStartHz = startHz,
-                    frequencySpanHz = 3_000_000L,
+                    frequencySpanHz = spanHz,
                     bins = wf.bins,
                     fftSize = wf.fftSize,
                     frameNumber = frameNumber,
@@ -65,7 +80,7 @@ open class KiwiConnection(
                     waterfallBins = wf.bins,
                     waterfallBinsAreDb = false,
                     waterfallStartHz = startHz,
-                    waterfallSpanHz = 3_000_000L,
+                    waterfallSpanHz = spanHz,
                     inputOk = true,
                     packetLength = frame.size,
                     decodedSize = wf.bins.size,
@@ -114,6 +129,7 @@ open class KiwiConnection(
             return
         }
 
+        msg["bandwidth"]?.toLongOrNull()?.let { if (it > 0) serverBandwidthHz = it }
         msg["sample_rate"]?.toDoubleOrNull()?.let { updateAudioSampleRate(it.toInt()) }
         msg["audio_rate"]?.toIntOrNull()?.let {
             audioRate = it
@@ -130,6 +146,20 @@ open class KiwiConnection(
             }
             waterfallSocketOrNull()?.let { socket ->
                 KiwiProtocol.waterfallCommands(currentFrequency.value).forEach(socket::send)
+            }
+            startKeepalive()
+        }
+    }
+
+    /** Kiwi servers drop clients that stop sending keepalives. */
+    private fun startKeepalive() {
+        keepaliveJob?.cancel()
+        keepaliveJob = keepaliveScope.launch {
+            while (isActive) {
+                delay(5_000)
+                val audio = audioSocketOrNull() ?: break
+                audio.send("SET keepalive")
+                waterfallSocketOrNull()?.send("SET keepalive")
             }
         }
     }

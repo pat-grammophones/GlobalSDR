@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.sp
 import com.globalsdr.i18n.LocalStrings
 import com.globalsdr.i18n.StringKey
 import com.globalsdr.R
-import com.globalsdr.ui.theme.RadioAmber
 import com.globalsdr.ui.theme.RadioPanelLow
 import com.globalsdr.ui.theme.RadioText
 import com.globalsdr.ui.theme.RadioTextDim

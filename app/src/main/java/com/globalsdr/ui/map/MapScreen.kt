@@ -6,10 +6,6 @@ package com.globalsdr.ui.map
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.location.Location
 import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,19 +50,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.key
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
@@ -99,16 +92,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import org.maplibre.geojson.Feature
-import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.Point
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.sources.GeoJsonOptions
-import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.atan2
 import kotlin.math.pow
 import kotlin.math.cos
@@ -144,9 +128,11 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     var styleReady by remember { mutableStateOf(false) }
     var listenerAttached by remember { mutableStateOf(false) }
     var cameraInitialized by remember { mutableStateOf(false) }
-    var currentReceivers by remember { mutableStateOf<List<SdrReceiver>>(emptyList()) }
     val onlineOverrides = remember { mutableStateMapOf<String, Boolean>() }
-    val displayReceivers = remember(receivers, onlineOverrides.size) {
+    // Raising checkRound checks every receiver again.
+    var checkRound by remember { mutableStateOf(0) }
+    val checkedInRound = remember { mutableMapOf<String, Int>() }
+    val displayReceivers = remember(receivers, onlineOverrides.toMap()) {
         receivers.map { r ->
             if (onlineOverrides.containsKey(r.url)) r.copy(online = onlineOverrides.getValue(r.url)) else r
         }
@@ -189,7 +175,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
     }
     val visible = remember(
         displayReceivers, location, hasLocation, favorites, favoritesOnly,
-        query, countryFilter, statusFilter, sortBy,
+        query, countryFilter, statusFilter, sortBy, filters.onlineOnly,
     ) {
         var list = if (favoritesOnly) displayReceivers.filter { it.urlHash in favorites } else displayReceivers
         val q = query.trim().lowercase()
@@ -204,6 +190,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         countryFilter?.let { country ->
             list = list.filter { it.country.equals(country, ignoreCase = true) }
         }
+        if (filters.onlineOnly) list = list.filter { it.online }
         list = when (statusFilter) {
             1 -> list.filter { it.online }
             2 -> list.filter { !it.online }
@@ -222,40 +209,39 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         }
     }
 
-    LaunchedEffect(displayReceivers) {
-        currentReceivers = displayReceivers
-    }
+    // The map click listener is attached once, so it must read the latest list.
+    val currentReceivers by rememberUpdatedState(displayReceivers)
+    val density = context.resources.displayMetrics.density
 
     // Probe receivers in the background so marker colour reflects whether they
     // actually answer, not just the stale "online" flag from the directory.
-    LaunchedEffect(receivers) {
-        if (onlineOverrides.isNotEmpty()) return@LaunchedEffect
-        scope.launch {
-            receivers.chunked(24).forEach { chunk ->
-                val results = coroutineScope {
-                    chunk.map { r ->
-                        async(Dispatchers.IO) {
-                            val ok = runCatching {
-                                withTimeout(2500) { ServiceLocator.receiverRepository.healthCheck(r) }
-                            }.getOrDefault(false)
-                            r.url to ok
-                        }
-                    }.awaitAll()
-                }
-                results.forEach { (url, ok) -> onlineOverrides[url] = ok }
-                val onlineCount = results.count { it.second }
-                Log.d(
-                    "MapTap",
-                    "checked=${onlineOverrides.count()} online=$onlineCount chunk=${chunk.size}",
-                )
+    // Keyed on the unfiltered list, so changing a filter does not restart the
+    // checks. A receiver is checked once per round.
+    LaunchedEffect(allReceivers, checkRound) {
+        allReceivers.filter { checkedInRound[it.url] != checkRound }.chunked(24).forEach { chunk ->
+            val results = coroutineScope {
+                chunk.map { r ->
+                    async(Dispatchers.IO) {
+                        val ok = runCatching {
+                            withTimeout(2500) { ServiceLocator.receiverRepository.healthCheck(r) }
+                        }.getOrDefault(false)
+                        r.url to ok
+                    }
+                }.awaitAll()
             }
+            results.forEach { (url, ok) ->
+                onlineOverrides[url] = ok
+                checkedInRound[url] = checkRound
+            }
+            // Saved so the other screens see the same status as the map.
+            ServiceLocator.receiverRepository.markOnline(results.toMap())
         }
     }
 
     LaunchedEffect(visible, selectedReceiver?.id, map, styleReady) {
         if (styleReady) {
             map?.style?.let { style ->
-                renderReceivers(style, map, visible, onOpenReceiver, selectedReceiver?.id, context)
+                renderReceivers(style, density, visible, selectedReceiver?.id)
             }
         }
     }
@@ -265,14 +251,10 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         if (styleReady && currentMap != null && !listenerAttached) {
             listenerAttached = true
             currentMap.addOnMapClickListener { latLng ->
-                val tap = queryTap(currentMap, latLng, currentReceivers) ?: return@addOnMapClickListener false
-                Log.d("MapTap", "tap=$latLng cluster=${tap.cluster} receiver=${tap.receiver?.name}")
-                if (tap.cluster) {
-                    val zoom = maxOf(currentMap.cameraPosition.zoom.toDouble() + 1.0, 2.0)
-                    currentMap.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, zoom), 300)
-                } else {
-                    tap.receiver?.let { selectedReceiver = it }
-                }
+                val id = receiverIdAt(currentMap, latLng, density)
+                val receiver = currentReceivers.firstOrNull { it.id == id }
+                    ?: return@addOnMapClickListener false
+                selectedReceiver = receiver
                 true
             }
         }
@@ -284,6 +266,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         while (true) {
             delay(30 * 60_000L)
             viewModel.refresh()
+            checkRound++
         }
     }
 
@@ -295,7 +278,7 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
         if (!styleReady) return@LaunchedEffect
         delay(2000)
         val style = currentMap.style ?: return@LaunchedEffect
-        renderReceivers(style, currentMap, visible, onOpenReceiver, selectedReceiver?.id, context)
+        renderReceivers(style, density, visible, selectedReceiver?.id)
         if (!cameraInitialized) {
             cameraInitialized = true
             val points = visible.mapNotNull { r ->
@@ -414,7 +397,10 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
                     },
                     modifier = Modifier.weight(1f),
                 )
-                MenuButton(strings[StringKey.Refresh], onClick = { viewModel.refresh() }, modifier = Modifier.weight(1f))
+                MenuButton(strings[StringKey.Refresh], onClick = {
+                    viewModel.refresh()
+                    checkRound++
+                }, modifier = Modifier.weight(1f))
                 MenuButton(strings[StringKey.Add], onClick = { showAddReceiver = true }, modifier = Modifier.weight(1f))
                 MenuButton(
                     text = if (favoritesOnly) strings[StringKey.All] else strings[StringKey.Favorites],
@@ -424,7 +410,10 @@ fun MapScreen(onOpenReceiver: (SdrReceiver) -> Unit) {
             }
             Box(Modifier.weight(1f)) {
                 if (allReceivers.isEmpty()) {
-                    RadioEmptyScreen(onSearchServers = { viewModel.refresh() })
+                    RadioEmptyScreen(onSearchServers = {
+                        viewModel.refresh()
+                        checkRound++
+                    })
                 } else if (showList) {
                     if (visible.isEmpty()) {
                         Column(
@@ -828,193 +817,6 @@ private fun ReceiverTile(
             }
         }
     }
-}
-
-private fun renderReceivers(
-    style: Style?,
-    map: MapLibreMap?,
-    receivers: List<SdrReceiver>,
-    onOpenReceiver: (SdrReceiver) -> Unit,
-    selectedId: String?,
-    context: Context,
-) {
-    if (style == null) return
-    val valid = receivers.filter { it.lat != null && it.lon != null }
-    Log.d("MapTap", "render receivers=${receivers.size} valid=${valid.size} myServer=${valid.any { it.name == "My server" }}")
-    if (valid.isEmpty()) return
-    val features = valid.mapNotNull { receiver ->
-        val lat = receiver.lat
-        val lon = receiver.lon
-        if (lat == null || lon == null) null else Feature.fromGeometry(
-            Point.fromLngLat(lon, lat),
-            com.google.gson.JsonObject().apply {
-                addProperty("id", receiver.id)
-                addProperty("protocol", receiver.protocol.name)
-                addProperty("name", receiver.name)
-                addProperty("online", receiver.online)
-                addProperty("selected", receiver.id == selectedId)
-                addProperty("status", if (receiver.online) "active" else "inactive")
-            },
-        )
-    }
-    val geoJson = FeatureCollection.fromFeatures(features)
-    // Drop marker layers/source from an older build or a previous style so
-    // duplicates cannot paint over the new markers. The source is updated
-    // in place when it already exists: re-adding it crashed the app with
-    // CannotAddSourceException when renderReceivers ran twice concurrently.
-    listOf(
-        "clusters", "cluster-hits", "cluster-counts",
-        "points-KIWI", "points-OPENWEBRX", "points-WEBSDR", "points-WEB888", "points-FMDX",
-        "dots-KIWI", "dots-OPENWEBRX", "dots-WEBSDR", "dots-WEB888", "dots-FMDX",
-        "hits-KIWI", "hits-OPENWEBRX", "hits-WEBSDR", "hits-WEB888", "hits-FMDX",
-        "receiver-dots", "receiver-dots-online", "receiver-dots-offline", "receiver-hit", "receiver-hits", "receiver-selected", "raw-dot",
-        "receiver-pins-online", "receiver-pins-offline",
-        // MapLibre's annotation points layer painted black markers over the
-        // receiver dots; drop it so the bright dots are the visible markers.
-        "org.maplibre.annotations.points",
-    ).forEach { runCatching { style.removeLayer(it) } }
-    runCatching { style.removeSource("receivers") }
-    runCatching { style.removeSource("receivers-raw") }
-
-    // One non-clustered source/layer: markers are visible at every zoom,
-    // including the world view, and each marker carries id/protocol/name for taps.
-    val existingSource = style.getSource("receivers-raw") as? GeoJsonSource
-    if (existingSource != null) {
-        existingSource.setGeoJson(geoJson)
-    } else {
-        style.addSource(
-            GeoJsonSource(
-                "receivers-raw",
-                geoJson,
-                GeoJsonOptions(),
-            ),
-        )
-    }
-    val protocolColors = mapOf(
-        "KIWI" to "#1B6B93",
-        "OPENWEBRX" to "#2E7D6B",
-        "WEBSDR" to "#D97A1E",
-        "WEB888" to "#7B4FB5",
-        "FMDX" to "#B23A3A",
-    )
-    // Teardrop pins: green when online, red when offline/unknown. The bitmap
-    // is the pin's natural size and is anchored at the bottom tip so the pin
-    // sits exactly on the receiver coordinates. Every pin is drawn (no
-    // collision/collision-spacing) and the source is not clustered.
-    val density = context.resources.displayMetrics.density
-    runCatching { style.removeImage("receiver-pin-online") }
-    runCatching { style.removeImage("receiver-pin-offline") }
-    style.addImage("receiver-pin-online", receiverPinBitmap(0xFF2E9E44.toInt(), density))
-    style.addImage("receiver-pin-offline", receiverPinBitmap(0xFFD93025.toInt(), density))
-    listOf(
-        "receiver-pins-online" to true,
-        "receiver-pins-offline" to false,
-    ).forEach { (layer, online) ->
-        style.addLayer(
-            SymbolLayer(layer, "receivers-raw")
-                .withProperties(
-                    PropertyFactory.iconImage(if (online) "receiver-pin-online" else "receiver-pin-offline"),
-                    PropertyFactory.iconSize(1f),
-                    PropertyFactory.iconAnchor("bottom"),
-                    PropertyFactory.iconAllowOverlap(true),
-                    PropertyFactory.iconIgnorePlacement(true),
-                )
-                .withFilter(Expression.eq(Expression.get("online"), online)),
-        )
-    }
-    // Transparent hit area so taps land on the pin even near its edge.
-    style.addLayer(
-        CircleLayer("receiver-hit", "receivers-raw").withProperties(
-            PropertyFactory.circleColor("#00000000"),
-            PropertyFactory.circleRadius(24f),
-            PropertyFactory.circleStrokeColor("#00000000"),
-            PropertyFactory.circleStrokeWidth(1f),
-        ),
-    )
-    // Highlight ring for the server selected in the list or on the map.
-    style.addLayer(
-        CircleLayer("receiver-selected", "receivers-raw").withProperties(
-            PropertyFactory.circleColor(
-                Expression.match(
-                    Expression.get("selected"),
-                    Expression.literal(true),
-                    Expression.literal("#FFC857"),
-                    Expression.literal("rgba(0, 0, 0, 0)"),
-                ),
-            ),
-            PropertyFactory.circleRadius(22f),
-            PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
-            PropertyFactory.circleStrokeWidth(3f),
-        ),
-    )
-    Log.d("MapTap", "markers features=${features.size} geojson=${geoJson.toString().length}")
-}
-
-private val RECEIVER_LAYERS = listOf("receiver-pins-online", "receiver-pins-offline", "receiver-hit")
-
-/**
- * v13 has no per-layer click listeners, so taps are resolved by querying the
- * rendered point layers at the tapped position. A cluster zooms in; an
- * individual receiver opens it.
- */
-private data class MapTap(val receiver: SdrReceiver?, val cluster: Boolean)
-
-private fun queryTap(
-    map: MapLibreMap?,
-    point: LatLng,
-    receivers: List<SdrReceiver>,
-): MapTap? {
-    if (map == null) return null
-    val screen = map.projection.toScreenLocation(point)
-    val features = RECEIVER_LAYERS.flatMap { layer ->
-        runCatching { map.queryRenderedFeatures(screen, layer) }.getOrDefault(emptyList())
-    }
-    if (features.isEmpty()) {
-        Log.d("MapTap", "no features at $point")
-        return null
-    }
-    val isCluster = features.any { it.getProperty("cluster")?.asBoolean == true }
-    val id = features.firstNotNullOfOrNull { it.getStringProperty("id") }
-    Log.d("MapTap", "features=${features.size} cluster=$isCluster id=$id")
-    if (isCluster) return MapTap(null, true)
-    val receiver = receivers.firstOrNull { it.id == id } ?: return null
-    return MapTap(receiver, false)
-}
-
-/**
- * Draws a teardrop map pin: [fill] body, white 1 dp outline and a white dot
- * in the head. The bitmap is 16x22 dp; its bottom-centre is the pin tip.
- */
-private fun receiverPinBitmap(fill: Int, density: Float): Bitmap {
-    val w = (16f * density).toInt().coerceAtLeast(1)
-    val h = (22f * density).toInt().coerceAtLeast(1)
-    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val cx = w / 2f
-    val headR = 7.2f * density
-    val headCy = 8.2f * density
-    val tipY = 21.4f * density
-    val path = Path()
-    path.moveTo(cx, tipY)
-    path.lineTo(cx - headR, headCy)
-    path.arcTo(cx - headR, headCy - headR, cx + headR, headCy + headR, 180f, 180f, false)
-    path.lineTo(cx, tipY)
-    path.close()
-
-    paint.style = Paint.Style.FILL
-    paint.color = fill
-    canvas.drawPath(path, paint)
-
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = 1f * density
-    paint.color = android.graphics.Color.WHITE
-    canvas.drawPath(path, paint)
-
-    paint.style = Paint.Style.FILL
-    paint.color = android.graphics.Color.WHITE
-    canvas.drawCircle(cx, headCy - headR * 0.2f, 2.1f * density, paint)
-    return bitmap
 }
 
 private fun formatTime(millis: Long): String =

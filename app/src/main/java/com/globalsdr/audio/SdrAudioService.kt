@@ -40,12 +40,24 @@ class SdrAudioService : MediaSessionService() {
     private var readerJob: Job? = null
     private var audioManager: AudioManager? = null
     private var focusRequested = false
+    private var resumeOnFocusGain = false
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseForFocus()
-            AudioManager.AUDIOFOCUS_GAIN,
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                pauseForFocus()
+                abandonFocus() // so that pressing Play requests it again
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                val wasPlaying = playing
+                pauseForFocus()
+                resumeOnFocusGain = wasPlaying
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocusGain) {
+                resumeOnFocusGain = false
+                buffer.clear()
+                ensureAudio()
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit
         }
     }
@@ -95,9 +107,20 @@ class SdrAudioService : MediaSessionService() {
                 abandonFocus()
                 stopSelf()
             }
+            // The notification button toggles between pause and play.
             ACTION_PAUSE -> {
-                audioTrack?.pause()
-                playing = false
+                resumeOnFocusGain = false
+                if (playing) {
+                    audioTrack?.pause()
+                    playing = false
+                } else {
+                    buffer.clear()
+                    ensureAudio()
+                }
+                playback.activeConnection.value?.let {
+                    getSystemService(NotificationManager::class.java)
+                        ?.notify(NOTIFICATION_ID, buildNotification(it))
+                }
             }
         }
         return START_STICKY
@@ -155,7 +178,6 @@ class SdrAudioService : MediaSessionService() {
                 }
             }
         }
-        Log.d("Audio", "track playing=${track.playState} plays=$playing")
     }
 
     private fun requestFocus() {
@@ -164,7 +186,7 @@ class SdrAudioService : MediaSessionService() {
         val result = audioManager?.requestAudioFocus(
             focusListener,
             AudioManager.STREAM_MUSIC,
-            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+            AudioManager.AUDIOFOCUS_GAIN,
         )
         focusRequested = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         if (!focusRequested) Log.w("Audio", "audio focus request not granted")
@@ -178,21 +200,11 @@ class SdrAudioService : MediaSessionService() {
     }
 
     private fun pauseForFocus() {
+        resumeOnFocusGain = false
         if (playing) {
             audioTrack?.pause()
             playing = false
             Log.d("Audio", "paused for audio focus")
-        }
-    }
-
-    private fun applyVolume(chunk: ByteArray, volume: Float) {
-        var i = 0
-        while (i + 1 < chunk.size) {
-            val sample = (chunk[i].toInt() and 0xff) or (chunk[i + 1].toInt() shl 8)
-            val scaled = (sample * volume).toInt().coerceIn(-32768, 32767)
-            chunk[i] = scaled.toByte()
-            chunk[i + 1] = (scaled shr 8).toByte()
-            i += 2
         }
     }
 
@@ -222,14 +234,14 @@ class SdrAudioService : MediaSessionService() {
             .addAction(
                 0,
                 if (playing) strings[StringKey.ActionPause] else strings[StringKey.ActionPlay],
-                android.app.PendingIntent.getActivity(
+                android.app.PendingIntent.getService(
                     this, 1, pauseIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
             .addAction(
                 0,
                 strings[StringKey.ActionStop],
-                android.app.PendingIntent.getActivity(
+                android.app.PendingIntent.getService(
                     this, 2, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )

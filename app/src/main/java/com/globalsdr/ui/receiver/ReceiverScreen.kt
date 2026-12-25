@@ -10,7 +10,6 @@ import android.annotation.SuppressLint
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,16 +59,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,14 +81,12 @@ import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.FilterBandwidth
 import com.globalsdr.ServiceLocator
 import com.globalsdr.domain.model.SdrReceiver
-import com.globalsdr.domain.model.ServerBookmark
 import com.globalsdr.ui.theme.PhysicalButton
 import com.globalsdr.ui.theme.RadioAmber
 import com.globalsdr.ui.theme.RadioAmberHot
 import com.globalsdr.ui.theme.RadioBlue
 import com.globalsdr.ui.theme.RadioFaint
 import com.globalsdr.ui.theme.RadioGreen
-import com.globalsdr.ui.theme.RadioPanel
 import com.globalsdr.ui.theme.RadioPanelHigh
 import com.globalsdr.ui.theme.RadioPanelLow
 import com.globalsdr.ui.theme.RadioText

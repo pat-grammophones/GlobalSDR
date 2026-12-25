@@ -20,7 +20,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -228,7 +227,9 @@ abstract class BaseSdrConnection(
         mode: DemodMode,
         bandwidthHz: Int,
     ) {
-        check(_connectionState.value == ConnectionState.STREAMING) { "Not streaming" }
+        // The UI can still send tunes while a dropped stream reconnects; the
+        // reconnect resends the current tuning, so ignore them here.
+        if (_connectionState.value != ConnectionState.STREAMING) return
         _currentFrequency.value = frequencyHz
         _demodMode.value = mode
         val bw = bandwidthHz.takeIf { it > 0 } ?: tuneBandwidth(mode)
@@ -245,7 +246,7 @@ abstract class BaseSdrConnection(
     }
 
     override suspend fun setBandwidth(hz: Int) {
-        check(_connectionState.value == ConnectionState.STREAMING) { "Not streaming" }
+        if (_connectionState.value != ConnectionState.STREAMING) return
         currentBandwidthHz = hz
         sendTune(_currentFrequency.value, _demodMode.value, hz)
     }

@@ -9,7 +9,6 @@ import com.globalsdr.data.receiver.ReceiverRepository
 import com.globalsdr.domain.model.Band
 import com.globalsdr.domain.model.ReceiverFilter
 import com.globalsdr.domain.model.SdrProtocol
-import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.domain.usecase.DiscoverReceivers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,7 +32,8 @@ class MapViewModel(
     )
 
     val filtered = combine(receivers, filters) { list, current ->
-        list.filter { current.matches(it) }
+        // "Online only" is applied by the screen, which has the live check results.
+        list.filter { current.copy(onlineOnly = false).matches(it) }
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),

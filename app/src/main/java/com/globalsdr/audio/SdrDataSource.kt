@@ -6,11 +6,9 @@ package com.globalsdr.audio
 import android.net.Uri
 import androidx.core.net.toUri
 import android.util.Log
-import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DataSource
-import java.io.IOException
 
 /**
  * ExoPlayer DataSource that serves a mono 48 kHz/16-bit WAV stream assembled
@@ -20,7 +18,6 @@ import java.io.IOException
 @UnstableApi
 class SdrDataSource(private val buffer: AudioBuffer) : DataSource {
     private var headerWritten = false
-    private var reads = 0
     private var emptySince = 0L
     private var stalls = 0
 
@@ -90,7 +87,6 @@ class SdrDataSource(private val buffer: AudioBuffer) : DataSource {
                 val n = minOf(chunk.size, length - offset)
                 if (n <= 0) return -1
                 System.arraycopy(chunk, 0, out, offset, n)
-                if (++reads % 20 == 0) Log.d("Audio", "ds reads=$reads n=$n buffer=${buffer.size}")
                 return n
             }
             if (emptySince == 0L) emptySince = System.currentTimeMillis()

@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import android.util.Log
@@ -106,8 +105,8 @@ class OpenWebRxConnection(
         val offset = (freq - centerFreq).toInt()
         val (low, high) = OpenWebRxProtocol.cuts(mode, bandwidthHz)
         val action = if (started) null else "start"
-        // Defaults from the share link: WFM -150 (effectively off), AM -20.
-        val squelch = squelchOverride ?: if (mode == DemodMode.WFM) -150 else -20
+        // -150 is effectively off; a level is only applied once one has been set.
+        val squelch = squelchOverride ?: -150
         socket.send(OpenWebRxProtocol.dspcontrolJson(offset, mode, low, high, action, squelch))
     }
 
@@ -128,7 +127,6 @@ class OpenWebRxConnection(
         when (frame.firstOrNull()?.toInt()?.and(0xff)) {
             2 -> {
                 val pcm = audioDecoder.decode(frame.copyOfRange(1, frame.size))
-                Log.d("AudioRate", "op=2 bytes=${frame.size} samples=${pcm.size} rate=$audioRate")
                 emitPcm(pcm)
                 markReady()
             }
@@ -142,7 +140,6 @@ class OpenWebRxConnection(
             4 -> {
                 // HD audio: stateful ADPCM, packets may lack a SYNC header.
                 val pcm = hdAudioDecoder.decode(frame.copyOfRange(1, frame.size))
-                Log.d("AudioRate", "op=4 bytes=${frame.size} samples=${pcm.size} rate=$audioRate")
                 emitPcm(pcm)
                 markReady()
             }

@@ -4,7 +4,6 @@
 package com.globalsdr.data.markers
 
 import com.globalsdr.data.protocol.OpenWebRxProtocol
-import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrProtocol
 import com.globalsdr.domain.model.SdrReceiver
 import com.globalsdr.domain.model.ServerBookmark

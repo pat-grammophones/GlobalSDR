@@ -5,8 +5,6 @@ package com.globalsdr.data.frequency
 
 import android.content.Context
 import com.globalsdr.domain.model.DemodMode
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 
 data class FrequencyEntry(

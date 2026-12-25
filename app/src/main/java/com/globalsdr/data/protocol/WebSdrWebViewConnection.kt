@@ -3,7 +3,6 @@
  */
 package com.globalsdr.data.protocol
 
-import com.globalsdr.domain.model.ConnectionState
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrReceiver
 import okhttp3.OkHttpClient

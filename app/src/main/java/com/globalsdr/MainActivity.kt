@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import com.globalsdr.data.receiver.ReceiverRepository
 import com.globalsdr.diagnostics.SystemDiagnostics
 import com.globalsdr.data.receiver.ShareLinkParser
 import com.globalsdr.domain.model.ReceiverUrl

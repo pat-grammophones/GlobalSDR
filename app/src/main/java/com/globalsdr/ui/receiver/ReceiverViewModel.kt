@@ -3,9 +3,7 @@
  */
 package com.globalsdr.ui.receiver
 
-import android.util.Log
 
-import java.util.Locale
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,13 +32,14 @@ import com.globalsdr.domain.model.ServerBookmark
 import com.globalsdr.domain.model.SpectrumFrame
 import com.globalsdr.data.protocol.ConnectToReceiver
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 internal object SpectrumMapping {
     private const val FALLBACK_WIDTH_PX = 300f
@@ -117,9 +116,9 @@ internal object ZoomSpan {
     const val MAX_HZ = 20_000_000L
 
     /** Next span after [factor], clamped to the supported range. */
-    fun next(oldSpanHz: Long, factor: Float): Long {
+    fun next(oldSpanHz: Long, factor: Float, maxHz: Long = MAX_HZ): Long {
         val safeFactor = factor.coerceAtLeast(0.1f)
-        return (oldSpanHz / safeFactor).toLong().coerceIn(MIN_HZ, MAX_HZ)
+        return (oldSpanHz / safeFactor).toLong().coerceIn(MIN_HZ, maxHz.coerceAtLeast(MIN_HZ))
     }
 }
 
@@ -305,6 +304,7 @@ class ReceiverViewModel(
     private var connection: SdrConnection? = null
     private var collectionJob: Job? = null
     private var autoReconnectJob: Job? = null
+    private var connectJob: Job? = null
     private var autoReconnectExhausted = false
     private var userStopped = false
     private var targetHash: String? = null
@@ -393,7 +393,10 @@ class ReceiverViewModel(
         autoReconnectExhausted = false
         autoReconnectJob?.cancel()
         autoReconnectJob = null
-        viewModelScope.launch { connectWithRetry(target) }
+        // Only one attempt at a time, and no frames from the previous receiver.
+        connectJob?.cancel()
+        collectionJob?.cancel()
+        connectJob = viewModelScope.launch { connectWithRetry(target) }
     }
 
     /**
@@ -421,6 +424,7 @@ class ReceiverViewModel(
                 repository.markOnline(target, true)
                 return
             } catch (e: SdrConnectionException) {
+                currentCoroutineContext().ensureActive()
                 lastError = e
                 val retryable = e.failure?.type in setOf(
                     com.globalsdr.domain.model.FailureType.TIMEOUT,
@@ -431,6 +435,7 @@ class ReceiverViewModel(
                     return
                 }
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 presentFailure(SdrConnectionException(e.message ?: "Unable to connect"))
                 return
             }
@@ -503,6 +508,7 @@ class ReceiverViewModel(
                     repository.markOnline(target, true)
                     return@launch
                 } catch (e: SdrConnectionException) {
+                    currentCoroutineContext().ensureActive()
                     val retryable = e.failure?.type in setOf(
                         com.globalsdr.domain.model.FailureType.TIMEOUT,
                         com.globalsdr.domain.model.FailureType.PROTOCOL_MISMATCH,
@@ -513,6 +519,7 @@ class ReceiverViewModel(
                         return@launch
                     }
                 } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
                     isReconnecting = false
                     presentFailure(SdrConnectionException(e.message ?: "Connection lost"))
                     return@launch
@@ -630,7 +637,8 @@ class ReceiverViewModel(
                         mode = newMode
                     }
                     if (!squelchUserSet) {
-                        val default = if (newMode == DemodMode.WFM) -150 else -20
+                        // Off until the user or the receiver sets a level.
+                        val default = -150
                         applySquelch(default)
                         connection?.setSquelch(default)
                     }
@@ -891,7 +899,6 @@ class ReceiverViewModel(
             delay(50)
             val value = pendingBandwidthHz ?: return@launch
             connection?.tune(frequency, mode, value)
-            Log.d("FilterBandwidth", "applied mode=$mode bw=$value")
         }
     }
 
@@ -902,7 +909,6 @@ class ReceiverViewModel(
         pendingBandwidthHz = null
         viewModelScope.launch {
             connection?.tune(frequency, mode, value)
-            Log.d("FilterBandwidth", "applied mode=$mode bw=$value (end)")
         }
     }
 
@@ -913,14 +919,12 @@ class ReceiverViewModel(
         filterBandwidthHz = FilterBandwidth.defaultFor(mode)
         viewModelScope.launch {
             connection?.tune(frequency, mode, filterBandwidthHz)
-            Log.d("FilterBandwidth", "reset mode=$mode bw=${filterBandwidthHz}")
         }
     }
 
     fun changeVolume(value: Float) {
         volume = value.coerceIn(0f, 1f)
         AudioControl.volume = if (muted) 0f else volume
-        Log.d("Audio", "volume=$volume muted=$muted")
     }
 
     fun setMutedEnabled(value: Boolean) {
@@ -968,6 +972,9 @@ class ReceiverViewModel(
         userStopped = true
         autoReconnectJob?.cancel()
         autoReconnectJob = null
+        connectJob?.cancel()
+        connectJob = null
+        isReconnecting = false
         val conn = connection
         connection = null
         collectionJob?.cancel()
@@ -1078,14 +1085,9 @@ class ReceiverViewModel(
 
     fun zoom(factor: Float, anchorHz: Long? = null) {
         val oldSpan = spanHz
-        android.util.Log.d(
-            "WaterfallZoom",
-            "factor=$factor anchor=$anchorHz span=$spanHz center=$centerHz " +
-                "full=${waterfallFullStartHz}/${waterfallFullSpanHz} freq=$frequency bw=$filterBandwidthHz",
-        )
-        val next = ZoomSpan.next(oldSpan, factor)
         val maxSpan = waterfallFullSpanHz
-        val clamped = if (maxSpan > 0L) minOf(next, maxSpan) else next
+        // The receiver's own band is the limit once known (Kiwi: about 30 MHz).
+        val clamped = ZoomSpan.next(oldSpan, factor, if (maxSpan > 0L) maxSpan else ZoomSpan.MAX_HZ)
         spanHz = clamped
         if (anchorHz != null) {
             var c = ZoomAnchor.keepAnchor(oldSpan, clamped, anchorHz, centerHz)
