@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -143,6 +144,7 @@ fun ReceiverScreen(
     var showBand by remember { mutableStateOf(false) }
     var showSheet by remember { mutableStateOf<RadioTab?>(null) }
     var showWebDialog by remember { mutableStateOf(false) }
+    var showProfiles by remember { mutableStateOf(false) }
     var showMarkers by remember { mutableStateOf(false) }
     var fineTuning by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(RadioTab.DIAL) }
@@ -198,13 +200,7 @@ fun ReceiverScreen(
                     compact = compact,
                     fineTuning = fineTuning,
                     onFineTuningChange = { fineTuning = it },
-                    onFrequencies = { showFrequencies = true },
-                    onAddFrequency = { showAdd = true },
-                    onBand = { showBand = true },
-                    onDial = { showSheet = RadioTab.DIAL },
-                    onFunctions = { showSheet = RadioTab.FUNCTIONS },
-                    onLevel = { showSheet = RadioTab.LEVEL },
-                    onScope = { showSheet = RadioTab.SCOPE },
+                    onOpenProfiles = { showProfiles = true },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -249,6 +245,14 @@ fun ReceiverScreen(
                 }
             }
         }
+    }
+
+    if (showProfiles) {
+        WebradioProfilesSheet(
+            viewModel = viewModel,
+            store = ServiceLocator.webradioProfileStore,
+            onClose = { showProfiles = false },
+        )
     }
 
     if (showMarkers) {
@@ -538,13 +542,7 @@ private fun RadioBody(
     compact: Boolean,
     fineTuning: Boolean,
     onFineTuningChange: (Boolean) -> Unit,
-    onFrequencies: () -> Unit,
-    onAddFrequency: () -> Unit,
-    onBand: () -> Unit,
-    onDial: () -> Unit,
-    onFunctions: () -> Unit,
-    onLevel: () -> Unit,
-    onScope: () -> Unit,
+    onOpenProfiles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
@@ -555,8 +553,9 @@ private fun RadioBody(
     val markerItems = remember(bookmarks, favoriteReceivers) {
         buildFrequencyMarkers(bookmarks, favoriteReceivers)
     }
+    var probeHz by remember { mutableLongStateOf(0L) }
     Column(modifier.fillMaxSize()) {
-        FrequencyHeader(viewModel = viewModel, receiver = receiver, compact = compact)
+        FrequencyHeader(viewModel = viewModel, receiver = receiver, compact = compact, onOpenProfiles = onOpenProfiles)
 
         if (viewModel.isReconnecting) {
             ReconnectingBanner(attempts = viewModel.reconnectAttempt)
@@ -589,75 +588,30 @@ private fun RadioBody(
             onTune = { freq, mode -> viewModel.tune(freq, mode) },
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
-            if (compact) {
-            Column(Modifier.weight(1f)) {
-                ScopeColumn(
-                    viewModel = viewModel,
-                    compact = true,
-                    fineTuning = fineTuning,
-                    markers = markerItems,
-                    modifier = Modifier.weight(1f),
-                )
-                ReceiverControlPanel(
-                    viewModel = viewModel,
-                    fineTuning = fineTuning,
-                    onFineTuningChange = onFineTuningChange,
-                    onDial = onDial,
-                    onShowFrequencies = onFrequencies,
-                    onAddFrequency = onAddFrequency,
-                    scrollable = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(360.dp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-        } else {
-            Row(Modifier.weight(1f)) {
-                Column(
-                    Modifier.weight(1f)
-                        .padding(vertical = 12.dp)
-                        .fillMaxHeight(),
-                ) {
-                    ScopeColumn(
-                        viewModel = viewModel,
-                        compact = false,
-                        fineTuning = fineTuning,
-                        markers = markerItems,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Column(
-                    Modifier.width(340.dp)
-                        .padding(12.dp)
-                        .fillMaxHeight(),
-                ) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        DialPanel(
-                            viewModel = viewModel,
-                            receiver = receiver,
-                            fineTuning = fineTuning,
-                            onFineTuningChange = onFineTuningChange,
-                            onFrequencies = onFrequencies,
-                            onAddFrequency = onAddFrequency,
-                            onBand = onBand,
-                        )
-                        ReceiverControlPanel(
-                            viewModel = viewModel,
-                            fineTuning = fineTuning,
-                            onFineTuningChange = onFineTuningChange,
-                            onDial = onDial,
-                            onShowFrequencies = onFrequencies,
-                            onAddFrequency = onAddFrequency,
-                            scrollable = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                        )
-                    }
-                }
-            }
+
+        // The waterfall/spectrum keeps the upper part of the screen; the new
+        // control menu sits directly under it and never covers the waterfall.
+        Row(Modifier.weight(1f)) {
+            ScopeColumn(
+                viewModel = viewModel,
+                compact = compact,
+                fineTuning = fineTuning,
+                markers = markerItems,
+                onProbeChange = { probeHz = it },
+                modifier = Modifier.weight(1f),
+            )
         }
+        ControlMenu(
+            viewModel = viewModel,
+            receiver = receiver,
+            compact = compact,
+            probeHz = probeHz,
+            modifier = if (compact) {
+                Modifier.fillMaxWidth().height(360.dp)
+            } else {
+                Modifier.fillMaxWidth().fillMaxHeight()
+            },
+        )
     }
 }
 
@@ -666,6 +620,7 @@ private fun FrequencyHeader(
     viewModel: ReceiverViewModel,
     receiver: SdrReceiver,
     compact: Boolean,
+    onOpenProfiles: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val activeA = viewModel.activeVfo == 'A'
@@ -776,6 +731,25 @@ private fun FrequencyHeader(
                 fontSize = 10.sp,
             )
             Text(strings[StringKey.StepLabel].format(viewModel.stepHz), color = RadioTextDim, fontSize = 10.sp)
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(RadioBlue)
+                .clickable(onClick = onOpenProfiles),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Webradio Profiles",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            )
         }
     }
 }
@@ -1206,6 +1180,7 @@ private fun ScopeColumn(
     compact: Boolean,
     fineTuning: Boolean,
     markers: List<FrequencyMarker>,
+    onProbeChange: (Long) -> Unit = {},
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val strings = LocalStrings.current
@@ -1327,7 +1302,9 @@ private fun ScopeColumn(
         }
 
         Box(
-            Modifier.fillMaxWidth().height(currentWaterfallDp.dp),
+            Modifier.fillMaxWidth().height(
+                (if (compact) maxWaterfallPx else currentWaterfallPx).dp
+            ),
         ) {
             WaterfallCanvas(
                 viewModel = viewModel,
@@ -1340,6 +1317,7 @@ private fun ScopeColumn(
                 onPanEnd = { viewModel.finishPan() },
                 onMarkerTune = { viewModel.dragTo(it) },
                 onMarkerTuneEnd = { viewModel.finishDragTune() },
+                onProbeFrequency = onProbeChange,
                 fineTuning = fineTuning,
                 onZoom = { factor, anchor -> viewModel.zoom(factor, anchor) },
                 onCenterStrongest = {
@@ -1429,60 +1407,6 @@ private fun MiniButton(
 }
 
 @Composable
-private fun CompactTuningRow(
-    viewModel: ReceiverViewModel,
-    fineTuning: Boolean,
-    onFineTuningChange: (Boolean) -> Unit,
-    onDial: () -> Unit,
-) {
-    val strings = LocalStrings.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        strings[StringKey.StepLabel].format(viewModel.stepHz),
-                        color = RadioTextDim,
-                        fontSize = 11.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { onFineTuningChange(!fineTuning) }) {
-                        Text(if (fineTuning) strings[StringKey.Fine] else strings[StringKey.Coarse])
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PhysicalButton(
-                        text = "−",
-                        onClick = { viewModel.nudge(-(if (fineTuning) viewModel.stepHz / 10 else viewModel.stepHz)) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    PhysicalButton(
-                        text = "+",
-                        onClick = { viewModel.nudge(if (fineTuning) viewModel.stepHz / 10 else viewModel.stepHz) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onDial) { Text(strings[StringKey.Dial], color = RadioBlue) }
-                }
-            }
-            TuningKnob(
-                frequency = viewModel.frequency,
-                stepHz = viewModel.stepHz,
-                fineTuning = fineTuning,
-                onTune = viewModel::tuneKnob,
-                onFinish = viewModel::finishKnob,
-                modifier = Modifier.size(180.dp),
-            )
-        }
-        Text(
-            strings[StringKey.KnobHint],
-            color = RadioTextDim,
-            fontSize = 9.sp,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-    }
-}
-
-@Composable
 private fun WaterfallControls(
     viewModel: ReceiverViewModel,
     modifier: Modifier = Modifier,
@@ -1546,113 +1470,6 @@ private fun WaterfallControls(
     }
 }
 
-@Composable
-private fun ReceiverControlPanel(
-    viewModel: ReceiverViewModel,
-    fineTuning: Boolean,
-    onFineTuningChange: (Boolean) -> Unit,
-    onDial: () -> Unit,
-    onShowFrequencies: () -> Unit,
-    onAddFrequency: () -> Unit,
-    scrollable: Boolean = true,
-    modifier: Modifier = Modifier,
-) {
-    val strings = LocalStrings.current
-    val streaming = viewModel.state == ConnectionState.STREAMING
-    val scrollState = rememberScrollState()
-    // When the waterfall is resized, bring the other menu back to the top so
-    // the controls stay visible instead of staying wherever the user scrolled.
-    LaunchedEffect(viewModel.waterfallFraction) {
-        if (scrollable) scrollState.animateScrollTo(0)
-    }
-    Column(
-        modifier = modifier
-            .background(RadioPanelLow)
-            .border(1.dp, RadioBorder, RoundedCornerShape(16.dp))
-            .padding(10.dp),
-    ) {
-        Column(
-            modifier = if (scrollable) Modifier.verticalScroll(scrollState) else Modifier,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    strings[StringKey.Levels],
-                    color = RadioGreen,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    strings[StringKey.PeakDbValue].format(viewModel.peakDb),
-                    color = RadioTextDim,
-                    fontSize = 9.sp,
-                )
-                Text(
-                    text = if (streaming) strings[StringKey.ConnectionOnline] else strings[StringKey.ConnectionOffline],
-                    color = if (streaming) RadioGreen else RadioRed,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            SectionHeader(title = strings[StringKey.TuneTitle], subtitle = strings[StringKey.TuneSubtitle], accent = RadioAmber)
-            CompactTuningRow(
-                viewModel = viewModel,
-                fineTuning = fineTuning,
-                onFineTuningChange = onFineTuningChange,
-                onDial = onDial,
-            )
-            TuningControls(
-                frequency = viewModel.frequency,
-                mode = viewModel.mode,
-                bandwidthHz = viewModel.filterBandwidthHz,
-                onResetBandwidth = viewModel::resetFilterBandwidth,
-                onFrequencyChange = { viewModel.tune(it, viewModel.mode) },
-                onModeChange = viewModel::selectMode,
-                onShowFrequencies = onShowFrequencies,
-                onAddFrequency = onAddFrequency,
-                fineTuning = fineTuning,
-                onFineTuningChange = onFineTuningChange,
-            )
-            SectionHeader(
-                title = strings[StringKey.Levels],
-                subtitle = "Volume, squelch, gain en filter",
-                accent = RadioGreen,
-            )
-            LevelControls(viewModel, twoColumn = true, showWaterfallGain = false)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF1A212A))
-                    .border(1.dp, RadioBorder, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (viewModel.muted) "Volume: gedempt" else "Volume / Mute",
-                    color = RadioText,
-                    fontSize = 11.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { viewModel.setMutedEnabled(!viewModel.muted) }) {
-                    Text(
-                        text = if (viewModel.muted) "Ondemp" else "Dempen",
-                        color = if (viewModel.muted) RadioRed else RadioAmber,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            SectionHeader(
-                title = strings[StringKey.WaterfallTitle],
-                subtitle = strings[StringKey.WaterfallSpeedSection],
-                accent = RadioBlue,
-            )
-            WaterfallControls(viewModel, Modifier.fillMaxWidth())
-        }
-    }
-}
-
 private fun presetLabel(preset: BandPreset, strings: Strings): String = when (preset.id) {
     "hf-7" -> strings[StringKey.PresetHf7]
     "hf-14" -> strings[StringKey.PresetHf14]
@@ -1706,6 +1523,13 @@ private fun BandSheet(
                         color = RadioTextDim,
                         fontSize = 11.sp,
                     )
+                    if (preset.id == "fm-95" || preset.id == "fm-98") {
+                        Text(
+                            strings[StringKey.BandwidthAbbrev] + " " + FilterBandwidth.format(200_000),
+                            color = RadioTextDim,
+                            fontSize = 11.sp,
+                        )
+                    }
                 }
                 Text(strings[StringKey.Use], color = RadioBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }

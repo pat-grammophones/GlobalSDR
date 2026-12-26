@@ -33,6 +33,9 @@ object ServiceLocator {
     val receiverApi: ReceiverApi by lazy { RemoteReceiverApi(okHttp, app) }
     val receiverRepository: ReceiverRepository by lazy { ReceiverRepository(app, receiverApi) }
     val frequencyRepository: FrequencyRepository by lazy { FrequencyRepository(app) }
+    val webradioProfileStore: com.globalsdr.data.webradio.WebradioProfileStore by lazy {
+        com.globalsdr.data.webradio.WebradioProfileStore(app)
+    }
     val audioBuffer: AudioBuffer by lazy { AudioBuffer() }
     val audioPipeline: AudioPipeline by lazy { AudioPipeline(audioBuffer) }
     val connectToReceiver: ConnectToReceiver by lazy { ConnectToReceiver(okHttp, receiverRepository) }
