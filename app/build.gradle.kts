@@ -55,6 +55,16 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
 
+    // Keep all Compose artifacts on one version: ui/runtime are 1.12.1 while
+    // material3 drags in older foundation/animation builds, which causes
+    // NoSuchMethodError on FlowRow overloads at runtime.
+    constraints {
+        implementation("androidx.compose.foundation:foundation:1.12.1")
+        implementation("androidx.compose.foundation:foundation-layout:1.12.1")
+        implementation("androidx.compose.animation:animation:1.12.1")
+        implementation("androidx.compose.animation:animation-core:1.12.1")
+    }
+
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.okhttp)
     implementation(libs.media3.exoplayer)
