@@ -5,6 +5,8 @@ package com.globalsdr.audio
 
 import android.content.Context
 import android.content.Intent
+import com.globalsdr.MainActivity
+import com.globalsdr.ServiceLocator
 import com.globalsdr.data.protocol.SdrConnection
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrReceiver
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PlaybackEngine(
     private val context: Context,
@@ -27,6 +30,11 @@ class PlaybackEngine(
     private val _activeConnection = MutableStateFlow<SdrConnection?>(null)
     val activeConnection: StateFlow<SdrConnection?> = _activeConnection.asStateFlow()
     private var playJob: Job? = null
+
+    companion object {
+        @Volatile
+        var serviceRunning = false
+    }
 
     fun play(receiver: SdrReceiver) {
         playJob?.cancel()
@@ -45,9 +53,21 @@ class PlaybackEngine(
     fun attach(connection: SdrConnection) {
         _activeConnection.value = connection
         pipeline.start(connection)
-        context.startForegroundService(
-            Intent(context, SdrAudioService::class.java).setAction(SdrAudioService.ACTION_PLAY)
-        )
+        if (!serviceRunning) {
+            context.startForegroundService(
+                Intent(context, SdrAudioService::class.java).setAction(SdrAudioService.ACTION_PLAY)
+            )
+            serviceRunning = true
+            val receiver = connection.receiver
+            scope.launch {
+                ServiceLocator.receiverRepository.setLastReceiver(receiver.urlHash)
+                withContext(Dispatchers.Main) {
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        }
     }
 
     suspend fun stop() {

@@ -67,6 +67,7 @@ class SdrAudioService : MediaSessionService() {
     }
 
     override fun onCreate() {
+        PlaybackEngine.serviceRunning = true
         super.onCreate()
         createChannel()
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
@@ -80,6 +81,7 @@ class SdrAudioService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        PlaybackEngine.serviceRunning = true
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_PLAY -> {
@@ -262,6 +264,7 @@ class SdrAudioService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        PlaybackEngine.serviceRunning = false
         runCatching { unregisterReceiver(becomingNoisyReceiver) }
         abandonFocus()
         readerJob?.cancel()
