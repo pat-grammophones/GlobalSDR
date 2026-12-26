@@ -98,6 +98,15 @@ class OpenWebRxConnection(
     override fun sendInitialHandshake() {
         audioSocketOrNull()?.send(OpenWebRxProtocol.handshakeText())
         audioSocketOrNull()?.send(OpenWebRxProtocol.connectionPropertiesJson())
+        // OpenWebRX only starts streaming after a dspcontrol "start"; the base
+        // connect waits for the first audio frame (ready) before the caller tunes,
+        // so sending an initial start here breaks that deadlock. The config
+        // handler/tune then retunes to the requested frequency/mode.
+        val socket = audioSocketOrNull() ?: return
+        val mode = demodMode.value
+        val bandwidth = currentBandwidthHz.takeIf { it > 0 } ?: tuneBandwidth(mode)
+        val (low, high) = OpenWebRxProtocol.cuts(mode, bandwidth)
+        socket.send(OpenWebRxProtocol.dspcontrolJson(0, mode, low, high, "start", squelchOverride ?: -150))
     }
 
     override fun sendTune(freq: Long, mode: DemodMode, bandwidthHz: Int) {

@@ -12,8 +12,14 @@
 - [x] Ronde 2 audio (findings 1/2): `attach` zendt nu altijd `ACTION_PLAY` (looppende service via `startService`, anders `startForegroundService`); `ACTION_PLAY` zonder connection en null-intent stoppen netjes via `stopSelf` i.p.v. te idleren. Build succesvol; adb-test: beide gevallen eindigen in 0 service-instanties zonder app-crash. (De `RemoteServiceException` in de log komt van mijn adb-test die `startForegroundService` zonder connection gebruikte; de app vangt dit af in `attach`.)
 - [x] Ronde 2 audio (finding 4): `PlaybackEngine.stop()` is nu single-owner van de teardown (disconnect/pipeline.stop) vóór ACTION_STOP; de service roept niet meer `stopInternal` async (verwijderd), zodat een queued STOP een re-attach niet meer kan stillen. Build/175 tests ok, install/smoke ok; live race-test open (geen receiver).
 
+## Connectiediagnose (26-12)
+- Waarom geen connectie: de app probeerde/selected Kiwi-seed ZL2BA (`zl2ba.proxy.kiwisdr.com:80`; eerder ZL2J `zl2j:80`). Port 80 geeft vanaf de tablet `connection refused`/timeout → die Kiwi-hosts zijn neer. De app kiest bij start een zulke seed in plaats van de gebruiker's server.
+- De gebruiker's server `62.194.22.38:8073` is up en OpenWebRX: WS `/ws/` geeft 101, handshake + config + bookmarks, en na een `dspcontrol start` komt er audio (getest met een Python WebSocket-client).
+- Bug in de app: de OpenWebRX-connect wachtte op het eerste audio-frame (`ready`) vóór het `dspcontrol start` te sturen → deadlock, 10 s timeout, fallback naar Kiwi. Fix: `OpenWebRxConnection.sendInitialHandshake` stuurt nu meteen een initial `start` (offset 0); daarna retune/tune naar de gevraagde freq/mode. Gebouwd, getest (175), geinstalleerd.
+- Nog te verifiëren op de tablet: de app selecteert nu ZL2BA (dode Kiwi-seed); de gebruiker moet `62.194.22.38` (OpenWebRX) in de lijst selecteren en Connect draaien. Daarna hoort hij audio; de debug-logs zijn weer verwijderd.
+
 ## Open
-- Live stream met de NIEUWE build niet opnieuw opgestart: de beschikbare receivers (Kiwi ZL2J/ZL2P) gaven "Did not respond"; de app kon in deze sessie geen verbinding meer maken. Nieuwe build wel geinstalleerd: app opent zonder crash; `ACTION_PLAY` zonder connection en null-action via `startService` eindigen in 0 service-instanties zonder app-crash. De eerste build had live play/stop bevestigd; de nieuwe resume-pad zijn compileer-/servicetest-geverifieerd, niet met live audio.
+- Live OpenWebRX-connect met de fix nog niet bevestigd omdat de app ZL2BA (dode Kiwi-seed) selecteert; selecteer `62.194.22.38` (OpenWebRX) en Connect, dan is de audio-test klaar.
 - Audio findings 5–7 en 14 blijven open (WebSDR-pipeline, buffer-clear, teardown in onDestroy, tune-jobs/singleton-race).
 - UI findings 15–21 en dode code 22–23 nog niet aangepast; breed lay-out ControlMenu op de tablet verifiëren.
 - Volledige per-component historie voor alle schermen (deels in `VERGELIJKING.md`).
