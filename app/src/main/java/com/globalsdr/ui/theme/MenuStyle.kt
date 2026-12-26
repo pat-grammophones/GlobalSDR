@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,31 +33,39 @@ val RadioNavyDeep = Color(0xFF101038)
 val MenuActiveBlue = Color(0xFF2F6BFF)
 val MenuActiveYellow = Color(0xFFFFD93B)
 
+/**
+     * Hardware-key style used by the receiver panels: compact, uniform height,
+     * rectangular key with a thin bezel, uppercase label and a yellow active
+     * state. This follows the FT-450D front-panel key language while staying
+     * smaller than the physical keys so the waterfall keeps the screen.
+     */
 @Composable
-fun MenuButton(
+fun RadioKey(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     enabled: Boolean = true,
-    fontSize: TextUnit = 11.sp,
+    fontSize: TextUnit = 9.sp,
 ) {
-    val bg = if (selected) androidx.compose.ui.graphics.Brush.linearGradient(listOf(MenuActiveBlue, MenuActiveBlue)) else brushNavyButton()
+    val backgroundModifier =
+        if (selected) Modifier.background(MenuActiveBlue) else Modifier.background(brushNavyButton())
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(bg)
+            .height(32.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .then(backgroundModifier)
             .border(
                 1.dp,
                 if (selected) MenuActiveYellow else Color(0xFF3A3A8C),
-                RoundedCornerShape(14.dp),
+                RoundedCornerShape(4.dp),
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text,
+            text = text.uppercase(),
             color = when {
                 !enabled -> Color(0xFF7A7AAA)
                 selected -> MenuActiveYellow
@@ -64,9 +73,29 @@ fun MenuButton(
             },
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
         )
     }
+}
+
+@Composable
+fun MenuButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    fontSize: TextUnit = 9.sp,
+) {
+    RadioKey(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        selected = selected,
+        enabled = enabled,
+        fontSize = fontSize,
+    )
 }
 
 private fun brushNavyButton() =

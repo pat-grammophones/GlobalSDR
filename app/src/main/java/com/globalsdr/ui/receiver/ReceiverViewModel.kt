@@ -309,6 +309,7 @@ class ReceiverViewModel(
     private val _localBookmarks = MutableStateFlow<List<ReceiverRepository.AppBookmark>>(emptyList())
     val localBookmarks: StateFlow<List<ReceiverRepository.AppBookmark>> = _localBookmarks.asStateFlow()
     private var displayInitialized = false
+    private var sMeterSmooth = 0f
     private var waterfallRowCounter = 0
     private var pendingBand: BandPreset? = null
 
@@ -401,6 +402,14 @@ class ReceiverViewModel(
             }
             mode = defaultMode
         }
+        // Restore the filter only when it belongs to the mode we are starting on;
+        // a mode change must not inherit the previous mode's bandwidth.
+        val savedBandwidth = settings.bandwidthHz
+        filterBandwidthHz = if (savedBandwidth != null && settings.bandwidthMode == mode.name) {
+            FilterBandwidth.clamp(savedBandwidth)
+        } else {
+            FilterBandwidth.defaultFor(mode)
+        }
         receiver.squelch?.let { applySquelch(it, userSet = true) }
         AudioControl.squelch = squelch
         vfoAFreq = frequency
@@ -440,6 +449,8 @@ class ReceiverViewModel(
             waterfallMinDb = waterfallMinDb,
             waterfallMaxDb = waterfallMaxDb,
             spectrumEnabled = spectrumEnabled,
+            bandwidthHz = filterBandwidthHz.takeIf { it > 0 },
+            bandwidthMode = mode.name,
             remember = settingsRemember,
         )
 
@@ -494,6 +505,7 @@ class ReceiverViewModel(
             AudioControl.volume = if (muted) 0f else 1f
             squelch = -150
             AudioControl.squelch = -150
+            filterBandwidthHz = FilterBandwidth.defaultFor(mode)
             pendingView = null
             if (waterfallFullSpanHz > 0L) {
                 centerHz = waterfallFullStartHz + waterfallFullSpanHz / 2
@@ -702,6 +714,13 @@ class ReceiverViewModel(
             launch {
                 conn.connectionState.collect { st ->
                     state = st
+                    if (st != ConnectionState.STREAMING) {
+                        // Missing/stalled data must not leave a stale S-meter or
+                        // peak reading on screen.
+                        peakDb = -120f
+                        sMeter = 0f
+                        sMeterSmooth = 0f
+                    }
                     if (st == ConnectionState.ERROR && !userStopped && !autoReconnectExhausted && receiver != null) {
                         scheduleAutoReconnect()
                     }
@@ -790,7 +809,11 @@ class ReceiverViewModel(
                     val peak = frame.binsCentidB.maxOrNull() ?: return@collect
                     val db = peak / 100f
                     peakDb = db
-                    sMeter = if (db <= -119f) 0f else ((db + 120f) / 120f).coerceIn(0f, 1f)
+                    // Smooth the S-meter so single FFT frames do not flicker;
+                    // peakDb remains the raw peak for the peak-hold display.
+                    val target = if (db <= -119f) 0f else ((db + 120f) / 120f).coerceIn(0f, 1f)
+                    sMeterSmooth += (target - sMeterSmooth) * 0.35f
+                    sMeter = sMeterSmooth
                 }
             }
             launch {
@@ -900,6 +923,7 @@ class ReceiverViewModel(
             bandwidthJob?.cancel()
             bandwidthJob = null
             pendingBandwidthHz = null
+            persistSettings()
         }
         syncActiveVfo()
         val hash = receiver?.urlHash
@@ -1043,6 +1067,7 @@ class ReceiverViewModel(
         filterBandwidthHz = clamped
         pendingBandwidthHz = clamped
         // Coalesce drag events; the final value is sent on gesture end.
+        persistSettingsSoon()
         bandwidthJob?.cancel()
         bandwidthJob = viewModelScope.launch {
             delay(50)
@@ -1059,6 +1084,7 @@ class ReceiverViewModel(
         viewModelScope.launch {
             connection?.tune(frequency, mode, value)
         }
+        persistSettings()
     }
 
     fun resetFilterBandwidth() {
@@ -1066,6 +1092,7 @@ class ReceiverViewModel(
         bandwidthJob = null
         pendingBandwidthHz = null
         filterBandwidthHz = FilterBandwidth.defaultFor(mode)
+        persistSettings()
         viewModelScope.launch {
             connection?.tune(frequency, mode, filterBandwidthHz)
         }

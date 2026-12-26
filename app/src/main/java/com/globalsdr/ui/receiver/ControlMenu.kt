@@ -12,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -58,6 +59,7 @@ import com.globalsdr.ui.theme.MenuButton
 import com.globalsdr.ui.theme.MenuSectionCard
 import com.globalsdr.ui.theme.RadioNavy
 import com.globalsdr.ui.theme.RadioText
+import com.globalsdr.ui.theme.RadioKey
 import com.globalsdr.ui.theme.RadioTextDim
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -493,17 +495,19 @@ private fun ModesContent(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(strings[StringKey.ModeSupportNote], color = RadioTextDim, fontSize = 10.sp)
 
+        @OptIn(ExperimentalLayoutApi::class)
         @Composable
         fun modeRow(modes: List<DemodMode>) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 modes.forEach { mode ->
-                    FilterChip(
-                        selected = viewModel.mode == mode,
+                    RadioKey(
+                        text = mode.name,
                         onClick = { viewModel.selectMode(mode) },
-                        label = { Text(mode.name) },
+                        selected = viewModel.mode == mode,
+                        fontSize = 9.sp,
                     )
                 }
             }

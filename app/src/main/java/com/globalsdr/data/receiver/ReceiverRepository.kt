@@ -241,6 +241,8 @@ class ReceiverRepository(
         val waterfallMinDb: Float = -120f,
         val waterfallMaxDb: Float = -20f,
         val spectrumEnabled: Boolean = true,
+        val bandwidthHz: Int? = null,
+        val bandwidthMode: String? = null,
         val remember: Boolean = true,
     )
 
@@ -256,17 +258,7 @@ class ReceiverRepository(
 
     fun loadSettings(urlHash: String): ReceiverSettings {
         val raw = prefs.getString(settingsKey(urlHash), null) ?: return ReceiverSettings()
-        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return ReceiverSettings()
-        return ReceiverSettings(
-            volume = root.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f),
-            squelch = root.optInt("squelch", -150).coerceIn(-150, 0),
-            zoomCenterHz = if (root.isNull("zoomCenterHz")) null else root.optLong("zoomCenterHz", 0L).takeIf { it > 0L },
-            zoomSpanHz = if (root.isNull("zoomSpanHz")) null else root.optLong("zoomSpanHz", 0L).takeIf { it > 0L },
-            waterfallMinDb = root.optDouble("waterfallMinDb", -120.0).toFloat(),
-            waterfallMaxDb = root.optDouble("waterfallMaxDb", -20.0).toFloat(),
-            spectrumEnabled = root.optBoolean("spectrumEnabled", true),
-            remember = root.optBoolean("remember", true),
-        )
+        return ReceiverSettingsCodec.decode(raw)
     }
 
     suspend fun saveSettings(urlHash: String, settings: ReceiverSettings) = withContext(Dispatchers.IO) {
@@ -274,16 +266,7 @@ class ReceiverRepository(
             prefs.edit { remove(settingsKey(urlHash)) }
             return@withContext
         }
-        val json = JSONObject()
-            .put("volume", settings.volume)
-            .put("squelch", settings.squelch)
-            .put("zoomCenterHz", settings.zoomCenterHz ?: JSONObject.NULL)
-            .put("zoomSpanHz", settings.zoomSpanHz ?: JSONObject.NULL)
-            .put("waterfallMinDb", settings.waterfallMinDb)
-            .put("waterfallMaxDb", settings.waterfallMaxDb)
-            .put("spectrumEnabled", settings.spectrumEnabled)
-            .put("remember", true)
-        prefs.edit { putString(settingsKey(urlHash), json.toString()) }
+        prefs.edit { putString(settingsKey(urlHash), ReceiverSettingsCodec.encode(settings)) }
     }
 
     fun clearSettings(urlHash: String) {
