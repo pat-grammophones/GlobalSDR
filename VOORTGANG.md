@@ -16,10 +16,11 @@
 - Waarom geen connectie: de app probeerde/selected Kiwi-seed ZL2BA (`zl2ba.proxy.kiwisdr.com:80`; eerder ZL2J `zl2j:80`). Port 80 geeft vanaf de tablet `connection refused`/timeout → die Kiwi-hosts zijn neer. De app kiest bij start een zulke seed in plaats van de gebruiker's server.
 - De gebruiker's server `62.194.22.38:8073` is up en OpenWebRX: WS `/ws/` geeft 101, handshake + config + bookmarks, en na een `dspcontrol start` komt er audio (getest met een Python WebSocket-client).
 - Bug in de app: de OpenWebRX-connect wachtte op het eerste audio-frame (`ready`) vóór het `dspcontrol start` te sturen → deadlock, 10 s timeout, fallback naar Kiwi. Fix: `OpenWebRxConnection.sendInitialHandshake` stuurt nu meteen een initial `start` (offset 0); daarna retune/tune naar de gevraagde freq/mode. Gebouwd, getest (175), geinstalleerd.
-- Nog te verifiëren op de tablet: de app selecteert nu ZL2BA (dode Kiwi-seed); de gebruiker moet `62.194.22.38` (OpenWebRX) in de lijst selecteren en Connect draaien. Daarna hoort hij audio; de debug-logs zijn weer verwijderd.
+- Geverifieerd op de tablet: `62.194.22.38` (OpenWebRX, 8073) geselecteerd en connected; audio loopt (AudioDiag: 44,1 kHz, RMS ~0,25, peak ~26361, clip 0%, glitches 0%, silenceMax 0,00 s). Sta op 161,975 USB (serverstart), niet 89,1.
+- Open: naar 89,1 USB (bookmark B) gaan. De tune-paneel "Tap to enter a frequency" reageert niet met tik/long-press (geen keuzebord/IME), bookmark B en share link `#freq=89100000,mod=usb` retunen niet. Dit is een UI/gat om op te pakken bij terugkeer.
 
 ## Open
-- Live OpenWebRX-connect met de fix nog niet bevestigd omdat de app ZL2BA (dode Kiwi-seed) selecteert; selecteer `62.194.22.38` (OpenWebRX) en Connect, dan is de audio-test klaar.
+- Live OpenWebRX-connect + audio bevestigd (62.194.22.38, 161,975 USB, RMS ~0,25/peak ~26361, geen clip/glitches/stilte). Open: retune naar 89,1 USB (bookmark B) — de app's frequency-entry reageert niet via tik/long-press; share link/ bookmark retunen niet.
 - Audio findings 5–7 en 14 blijven open (WebSDR-pipeline, buffer-clear, teardown in onDestroy, tune-jobs/singleton-race).
 - UI findings 15–21 en dode code 22–23 nog niet aangepast; breed lay-out ControlMenu op de tablet verifiëren.
 - Volledige per-component historie voor alle schermen (deels in `VERGELIJKING.md`).
@@ -27,6 +28,9 @@
 ## Keuzes
 - Compose-alignement als blocker-fix vóór Ronde 1: zonder fix openden schermen niet (crash), dus er was niets te testen; bestaand gedrag ongewijzigd, alleen versies gealigneerd.
 - Dode code (`BookmarkRow`, `LevelSliders`) wordt verwijderd in Ronde 2: 0 oproepen, functie werkt elders.
+
+## Pauze (26-12)
+- Gebruiker stopt dit project tijdelijk om een nieuw project te starten. Staat is opgeslagen in git (`ccdc666`, gepusht): OpenWebRX deadlock-fix (initial `dspcontrol start`) geinstalleerd, verbinding met audio op 62.194.22.38 bevestigd (161,975 USB). Bij terugkeer: 89,1 retune/UI-gat eerst, dan audio findings 5–7/14.
 
 ## Volgende stap
 - Ronde 2: audio findings 1/2/4/5 repareren + automaatest waar mogelijk; dode code verwijderen; bouwen/testen/op tablet verifiëren; per fix commit.
