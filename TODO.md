@@ -4,7 +4,7 @@ Volgorde: hoogste ernst eerst. Elke komende fix: oorzaak repareren, automatische
 
 ## Audio (BEVINDINGEN 1–14)
 - [x] 3. Achtergrond-`startForegroundService`: nu deferred bij niet-vooruit en opnieuw geprobeerd bij `onResume` (`AudioServiceStartPolicy` + `onAppForeground/onAppBackground`); policy-unittest (4 tests, totaal 175 roodloos). Live-integratie nog open (geen bereikbare receiver).
-- [ ] 4. Stop/start-race oplossen: stop synchroon of laat `attach` de service altijd herstellen; STOP/PLAY-volgorde en flag alleen na daadwerkelijke shutdown.
+- [x] 4. Stop/start-race: engine (`PlaybackEngine.stop`) doet nu één teardown vóór ACTION_STOP; de service roept niet meer `stopInternal` (verwijderd), dus een queued STOP kan een re-attach niet meer stillen. Build/175 tests ok, install/smoke ok; live race-test nog open (geen bereikbare receiver).
 - [ ] 5. WebSDR/andere ohne-audio receivers: oude pipeline/service stoppen en op de nieuwe connection verschuiven (`ReceiverViewModel.establish`), ook bij mislukte reconnect.
 - [ ] 6. `AudioPipeline.start`: buffer wissen + resampler/squelch resetten; connect-then-swap i.p.v. oude connection eerst weg.
 - [ ] 7. `ACTION_STOP`: teardown afwachten vóór `stopSelf`; `onDestroy` als safety net (pipeline.stop/disconnect/buffer.clear); één autoritatieve stop-path.

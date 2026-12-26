@@ -107,7 +107,10 @@ class SdrAudioService : MediaSessionService() {
                 playing = false
                 readerJob?.cancel()
                 readerJob = null
-                scope.launch { playback.stopInternal() }
+                // No engine teardown here: PlaybackEngine.stop() has already
+                // disconnected/stopped the pipeline before sending ACTION_STOP.
+                // Tearing down again would race a re-attach that replaced the
+                // connection while this ACTION_STOP was still queued.
                 abandonFocus()
                 stopSelf()
             }

@@ -109,21 +109,16 @@ class PlaybackEngine(
     }
 
     suspend fun stop() {
-            playJob?.cancel()
-            playJob = null
-            _activeConnection.value?.let { runCatching { it.disconnect() } }
-            _activeConnection.value = null
-            pipeline.stop()
-            context.startService(Intent(context, SdrAudioService::class.java).setAction(SdrAudioService.ACTION_STOP))
-        }
-
-        suspend fun stopInternal() {
-            playJob?.cancel()
-            playJob = null
-            _activeConnection.value?.let { runCatching { it.disconnect() } }
-            _activeConnection.value = null
-            pipeline.stop()
-        }
+        playJob?.cancel()
+        playJob = null
+        _activeConnection.value?.let { runCatching { it.disconnect() } }
+        _activeConnection.value = null
+        pipeline.stop()
+        // The engine owns the connection/pipeline teardown. The service must not
+        // disconnect again in ACTION_STOP: that would race a re-attach that already
+        // replaced the connection while this ACTION_STOP was still queued.
+        context.startService(Intent(context, SdrAudioService::class.java).setAction(SdrAudioService.ACTION_STOP))
+    }
 
     suspend fun tune(frequencyHz: Long, mode: DemodMode) {
         _activeConnection.value?.tune(frequencyHz, mode)
