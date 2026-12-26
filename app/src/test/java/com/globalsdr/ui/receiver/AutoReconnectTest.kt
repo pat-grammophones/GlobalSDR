@@ -10,10 +10,10 @@ import org.junit.Test
 class AutoReconnectTest {
 
     @Test
-    fun `backoff doubles across four attempts`() {
-        assertEquals(4, ReconnectPolicy.MAX_ATTEMPTS)
+    fun `backoff doubles then caps across attempts`() {
+        assertEquals(5, ReconnectPolicy.MAX_ATTEMPTS)
         assertEquals(
-            listOf(2_000L, 4_000L, 8_000L, 16_000L),
+            listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L),
             ReconnectPolicy.delaysMs.toList(),
         )
     }
@@ -23,7 +23,7 @@ class AutoReconnectTest {
         val delays = ReconnectPolicy.delaysMs
         for (i in delays.indices) {
             if (i > 0) assertTrue(delays[i] > delays[i - 1])
-            assertTrue(delays[i] <= 16_000L)
+            assertTrue(delays[i] <= 60_000L)
         }
     }
 }

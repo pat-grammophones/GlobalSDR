@@ -179,8 +179,8 @@ sealed interface ReceiverError {
  * that is already down.
  */
 internal object ReconnectPolicy {
-    val delaysMs = longArrayOf(2_000L, 4_000L, 8_000L, 16_000L)
-    const val MAX_ATTEMPTS = 4
+    val delaysMs = longArrayOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L)
+    const val MAX_ATTEMPTS = 5
 }
 
 class ReceiverViewModel(

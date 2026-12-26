@@ -166,6 +166,7 @@ abstract class BaseSdrConnection(
 
     override suspend fun connect() {
         _connectionState.value = ConnectionState.CONNECTING
+        Log.d("GlobalSDR", "connect ${receiver.host}:${receiver.port} url=${audioUrl(System.currentTimeMillis())} protocol=${receiver.protocol}")
         closing = false
         ready = CompletableDeferred()
         audioOpened.cancel()
@@ -181,6 +182,7 @@ abstract class BaseSdrConnection(
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) { onBinaryFrame(bytes.toByteArray(), false) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                Log.w("GlobalSDR", "WS failure: $t code=${response?.code} msg=${response?.message}")
                 if (!closing) {
                     _connectionState.value = ConnectionState.ERROR
                     ready.completeExceptionally(t)
@@ -193,6 +195,7 @@ abstract class BaseSdrConnection(
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) { onBinaryFrame(bytes.toByteArray(), true) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                Log.w("GlobalSDR", "WS failure: $t code=${response?.code} msg=${response?.message}")
                 if (!closing) {
                     _connectionState.value = ConnectionState.ERROR
                     ready.completeExceptionally(t)
@@ -217,6 +220,7 @@ abstract class BaseSdrConnection(
             withTimeout(5_000) { ready.await() }
             _connectionState.value = ConnectionState.STREAMING
         } catch (e: Exception) {
+            Log.w("GlobalSDR", "connect failed: $e")
             if (!closing) {
                 _connectionState.value = ConnectionState.ERROR
                 ready.completeExceptionally(e)
