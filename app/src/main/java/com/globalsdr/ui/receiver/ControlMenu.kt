@@ -123,9 +123,13 @@ fun ControlMenu(
                     title = strings[StringKey.FrequencySection],
                     expanded = freqExpanded.value,
                     onToggle = { freqExpanded.value = !freqExpanded.value },
-                    subtitle = strings[StringKey.TapFrequency],
                 ) {
-                    FrequencyContent(viewModel = viewModel, receiver = receiver, probeHz = probeHz)
+                    FrequencyContent(
+                        viewModel = viewModel,
+                        receiver = receiver,
+                        probeHz = probeHz,
+                        showTapHint = true,
+                    )
                 }
                 MenuSectionCard(
                     title = strings[StringKey.ModesSection],
@@ -185,7 +189,12 @@ fun ControlMenu(
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         contentModifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()),
                     ) {
-                        FrequencyContent(viewModel = viewModel, receiver = receiver, probeHz = probeHz)
+                        FrequencyContent(
+                            viewModel = viewModel,
+                            receiver = receiver,
+                            probeHz = probeHz,
+                            showTapHint = false,
+                        )
                     }
                     MenuSectionCard(
                         title = strings[StringKey.ModesSection],
@@ -319,6 +328,7 @@ private fun FrequencyContent(
     viewModel: ReceiverViewModel,
     receiver: SdrReceiver,
     probeHz: Long,
+    showTapHint: Boolean = false,
 ) {
     val strings = LocalStrings.current
     var showInput by remember { mutableStateOf(false) }
@@ -361,6 +371,19 @@ private fun FrequencyContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showTapHint) {
+            // The hint itself is the tap target: users tapped this line and
+            // nothing happened, while the big box below worked.
+            Text(
+                text = strings[StringKey.TapFrequency],
+                color = Color(0xFFB9B9E0),
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showInput = true }
+                    .padding(vertical = 2.dp),
+            )
+        }
         // Large frequency: tap to type MHz/kHz/Hz. Drag strip below gives
         // fine tuning without conflicting with the tap.
         Box(
