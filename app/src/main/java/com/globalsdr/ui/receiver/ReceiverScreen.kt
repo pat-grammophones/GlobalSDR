@@ -127,11 +127,12 @@ fun ReceiverScreen(
     onOpenDiagnostics: () -> Unit,
     viewModel: ReceiverViewModel,
     initialTuning: Pair<Long, DemodMode>? = null,
+    tuningNonce: Int = 0,
     onOpenReceiver: (SdrReceiver) -> Unit = {},
     onOpenMarkerTuning: (SdrReceiver, Long, DemodMode) -> Unit = { _, _, _ -> },
     onOpenMarkers: () -> Unit = {},
 ) {
-    LaunchedEffect(receiver, initialTuning) {
+    LaunchedEffect(receiver, initialTuning, tuningNonce) {
         if (initialTuning != null) {
             viewModel.openWithTuning(receiver, initialTuning.first, initialTuning.second)
         } else {
@@ -550,8 +551,9 @@ private fun RadioBody(
     val favoriteIds by ServiceLocator.receiverRepository.favorites.collectAsStateWithLifecycle()
     val favoriteReceivers = receivers.filter { it.id in favoriteIds }
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
-    val markerItems = remember(bookmarks, favoriteReceivers) {
-        buildFrequencyMarkers(bookmarks, favoriteReceivers)
+    val localBookmarks by viewModel.localBookmarks.collectAsStateWithLifecycle()
+    val markerItems = remember(bookmarks, favoriteReceivers, localBookmarks) {
+        buildFrequencyMarkers(bookmarks, favoriteReceivers, localBookmarks)
     }
     var probeHz by remember { mutableLongStateOf(0L) }
     Column(modifier.fillMaxSize()) {

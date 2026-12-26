@@ -341,6 +341,16 @@ class ReceiverViewModel(
     }
 
     fun open(receiver: SdrReceiver, tuneTo: Pair<Long, DemodMode>? = null) {
+        // Retuning an already-streaming receiver (marker/link) must not drop and
+        // reopen the connection: that would cut the audio and can fail on a
+        // busy server. Just retune in place. Compare by URL: the link flow
+        // may hand us a fresh instance for the same server.
+        if (tuneTo != null && receiver.urlHash == this.receiver?.urlHash && connection != null &&
+            state == ConnectionState.STREAMING && !userStopped
+        ) {
+            tune(tuneTo.first, tuneTo.second)
+            return
+        }
         this.receiver = receiver
         targetHash = receiver.urlHash
         restoreDone = false
@@ -929,6 +939,14 @@ class ReceiverViewModel(
         val hash = receiver?.urlHash
         viewModelScope.launch {
             if (hash != null) repository.saveTuning(hash, newFrequency, newMode)
+            if (connection == null || state != ConnectionState.STREAMING) {
+                // Not connected (or the stream dropped): remember the tuning
+                // and reconnect so it actually takes effect instead of leaving
+                // the user on a frequency the receiver never reached.
+                restoreDone = false
+                if (!userStopped) connectTo()
+                return@launch
+            }
             connection?.tune(newFrequency, newMode, filterBandwidthHz)
         }
     }

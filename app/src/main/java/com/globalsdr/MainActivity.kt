@@ -17,20 +17,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.globalsdr.diagnostics.SystemDiagnostics
 import com.globalsdr.data.receiver.ShareLinkParser
+import com.globalsdr.ui.AppOpenRequests
 import com.globalsdr.domain.model.ReceiverUrl
 import com.globalsdr.i18n.AppLanguage
 import com.globalsdr.i18n.LocalStrings
 import com.globalsdr.i18n.Strings
 import com.globalsdr.ui.GlobalSdrNavHost
 import com.globalsdr.ui.theme.GlobalSdrTheme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private val linkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SystemDiagnostics.initialize(this)
@@ -73,20 +68,10 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent) {
         val raw = intent.data?.toString() ?: return
         val target = ShareLinkParser.parse(raw) ?: return
-        val repo = ServiceLocator.receiverRepository
-        linkScope.launch {
-            val receiver = repo.addUserReceiver(
-                name = target.host,
-                host = target.host,
-                port = target.port,
-                protocol = target.protocol,
-                scheme = target.scheme,
-                frequencyHz = target.frequencyHz,
-                mode = target.mode,
-                squelch = target.squelch,
-            )
-            repo.setLastReceiver(receiver.urlHash)
-        }
+        // The navigator applies the link: it adds/updates the user receiver and
+        // tunes it (or opens it). Doing it here would race the first composition
+        // and drop links that arrive before the collector starts.
+        AppOpenRequests.post(target)
     }
 
     override fun onResume() {

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.globalsdr.domain.model.DemodMode
 import com.globalsdr.domain.model.SdrReceiver
+import com.globalsdr.data.receiver.ReceiverRepository
 import com.globalsdr.domain.model.ServerBookmark
 import java.util.Locale
 
@@ -61,13 +62,14 @@ data class FrequencyMarker(
 }
 
 /**
- * Merge server bookmarks and user favorite receivers into one display list.
- * Favorites are kept first and win on a frequency/mode collision. Nothing is
- * written back: this is a pure read model for the UI.
+ * Merge server bookmarks, user bookmarks and favorite receivers into one
+ * display list. Favorites and user bookmarks win on a frequency/mode
+ * collision. Nothing is written back: this is a pure read model for the UI.
  */
 fun buildFrequencyMarkers(
     bookmarks: List<ServerBookmark>,
     favorites: List<SdrReceiver>,
+    userBookmarks: List<ReceiverRepository.AppBookmark> = emptyList(),
 ): List<FrequencyMarker> {
     val byKey = LinkedHashMap<Pair<Long, DemodMode>, FrequencyMarker>()
     favorites.forEach { f ->
@@ -76,6 +78,12 @@ fun buildFrequencyMarkers(
         val mode = f.defaultMode ?: DemodMode.WFM
         byKey[frequencyHz to mode] =
             FrequencyMarker(frequencyHz, mode, f.name, "Favoriet", true)
+    }
+    userBookmarks.forEach { ub ->
+        if (ub.frequencyHz <= 0L) return@forEach
+        val key = ub.frequencyHz to ub.mode
+        if (byKey.containsKey(key)) return@forEach
+        byKey[key] = FrequencyMarker(ub.frequencyHz, ub.mode, ub.label, "Bookmark", false)
     }
     bookmarks.forEach { b ->
         val key = b.frequencyHz to b.modulation
