@@ -17,10 +17,10 @@
 - De gebruiker's server `62.194.22.38:8073` is up en OpenWebRX: WS `/ws/` geeft 101, handshake + config + bookmarks, en na een `dspcontrol start` komt er audio (getest met een Python WebSocket-client).
 - Bug in de app: de OpenWebRX-connect wachtte op het eerste audio-frame (`ready`) vóór het `dspcontrol start` te sturen → deadlock, 10 s timeout, fallback naar Kiwi. Fix: `OpenWebRxConnection.sendInitialHandshake` stuurt nu meteen een initial `start` (offset 0); daarna retune/tune naar de gevraagde freq/mode. Gebouwd, getest (175), geinstalleerd.
 - Geverifieerd op de tablet: `62.194.22.38` (OpenWebRX, 8073) geselecteerd en connected; audio loopt (AudioDiag: 44,1 kHz, RMS ~0,25, peak ~26361, clip 0%, glitches 0%, silenceMax 0,00 s). Sta op 161,975 USB (serverstart), niet 89,1.
-- Open: naar 89,1 USB (bookmark B) gaan. De tune-paneel "Tap to enter a frequency" reageert niet met tik/long-press (geen keuzebord/IME), bookmark B en share link `#freq=89100000,mod=usb` retunen niet. Dit is een UI/gat om op te pakken bij terugkeer.
+- [x] Opgelost 26-12: naar 89,1 USB (bookmark B) — warme share-links retunen nu in dezelfde procesinstantie (gemoeid met `open()`-early-return op URL + `tune()` zonder reconnect bij STREAMING), bookmark-tik retunen (getest: 108,1), en de frequentie-invoer werkt via het grote veld én nu ook via de hint-regel zelf (tik op "Tap to enter a frequency" opent het keuzebord; getest 7,15 MHz). De server zit momenteel vol (`{"type":"backoff","reason":"Too many clients"}` voor directe clients) — de app toont dan "Reconnecting…", dat is server-side, niet een app-crash. Een verkeerd toevoegde gebruiker-receiver (`host` met port erin, uit het Add-receiver-test) is uit de app-data verwijderd; de app gebruikt de ingebouwde receiverbook-entry voor 62.194.22.38.
 
 ## Open
-- Live OpenWebRX-connect + audio bevestigd (62.194.22.38, 161,975 USB, RMS ~0,25/peak ~26361, geen clip/glitches/stilte). Open: retune naar 89,1 USB (bookmark B) — de app's frequency-entry reageert niet via tik/long-press; share link/ bookmark retunen niet.
+- Live OpenWebRX-connect + audio bevestigd (62.194.22.38, 161,975 USB, RMS ~0,25/peak ~26361, geen clip/glitches/stilte). Retunen (share link/bookmark/entry) is nu gefix en op de tablet getest; de server is tijdelijk vol, dus geen live-audio-test mogelijk.
 - Audio findings 5–7 en 14 blijven open (WebSDR-pipeline, buffer-clear, teardown in onDestroy, tune-jobs/singleton-race).
 - UI findings 15–21 en dode code 22–23 nog niet aangepast; breed lay-out ControlMenu op de tablet verifiëren.
 - Volledige per-component historie voor alle schermen (deels in `VERGELIJKING.md`).
@@ -31,6 +31,12 @@
 
 ## Pauze (26-12)
 - Gebruiker stopt dit project tijdelijk om een nieuw project te starten. Staat is opgeslagen in git (`ccdc666`, gepusht): OpenWebRX deadlock-fix (initial `dspcontrol start`) geinstalleerd, verbinding met audio op 62.194.22.38 bevestigd (161,975 USB). Bij terugkeer: 89,1 retune/UI-gat eerst, dan audio findings 5–7/14.
+
+## Ronde 2 — retunen + UI (26-12)
+- [x] Warme share-link retunen zonder reconnect: `MainActivity` post nu de link naar `AppOpenRequests` (verwijderd het latere add/set-last dat de navigator kon ontwijken); `GlobalSdrNavHost` collected requests met een seq (`lastAppliedSeq`, `rememberSaveable`) en past ze toe voordat/terwijl het laatste receiver opent; `ReceiverViewModel.open()` retune in-place (URL-gelijk, STREAMING, niet door gebruiker gestopt) in plaats van de verbinding te sluiten. Getest: zelfde PID, 105,1/103,0/10,3 MHz via link; `tune()` herconnecteert nu als de verbinding niet STREAMING is (zoals bij "Too many clients").
+- [x] App-bookmarks zichtbaar op de markerbalk: `FrequencyMarkerBar.buildFrequencyMarkers` neemt `userBookmarks` en `ReceiverScreen` levert `localBookmarks` (was alleen serverbookmarks+favorieten). Test: `FrequencyMarkerBarTest`. Getest: bookmark 2 (108,1) tikken retune daarnaar.
+- [x] Frequentie-hint tikbaar: de "Tap to enter a frequency"-regel is nu zelf een klik (previously only the big box). Getest: tik op de hint opent het keuzebord; invoer 7,15 MHz / 112,3 MHz (buiten band → foutmelding) werkt.
+- [x] Opdrachtgever's testdata opgeruimd: een verkeerde gebruiker-receiver met host `62.194.22.388073` (port erin) uit de app-data verwijderd.
 
 ## Volgende stap
 - Ronde 2: audio findings 1/2/4/5 repareren + automaatest waar mogelijk; dode code verwijderen; bouwen/testen/op tablet verifiëren; per fix commit.
