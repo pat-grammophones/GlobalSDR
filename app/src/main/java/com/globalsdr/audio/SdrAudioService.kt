@@ -84,21 +84,18 @@ class SdrAudioService : MediaSessionService() {
         PlaybackEngine.serviceRunning = true
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
+            null -> {
+                // Restart after process death: resume if we still have a connection,
+                // otherwise stop cleanly instead of idling with START_STICKY.
+                if (playback.activeConnection.value != null) startOrResumePlayback() else stopSelf()
+            }
+
             ACTION_PLAY -> {
-                val connection = playback.activeConnection.value
-                if (connection != null) {
-                    ensureAudio()
-                    val notification = buildNotification(connection)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        ServiceCompat.startForeground(
-                            this,
-                            NOTIFICATION_ID,
-                            notification,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-                        )
-                    } else {
-                        startForeground(NOTIFICATION_ID, notification)
-                    }
+                if (playback.activeConnection.value == null) {
+                    // Nothing to play (stale/duplicate start): stop instead of idling.
+                    stopSelf()
+                } else {
+                    startOrResumePlayback()
                 }
             }
 
@@ -131,6 +128,24 @@ class SdrAudioService : MediaSessionService() {
             }
         }
         return START_STICKY
+    }
+
+    private fun startOrResumePlayback() {
+        val connection = playback.activeConnection.value ?: return
+        ensureAudio()
+        val notification = buildNotification(connection)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        getSystemService(NotificationManager::class.java)
+            ?.notify(NOTIFICATION_ID, notification)
     }
 
     private fun ensureAudio() {

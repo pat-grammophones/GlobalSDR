@@ -9,8 +9,8 @@ Datum: 26-12-2026, Ronde 1 (code-lezing + uitvoering). Ernst: hoog/midden/laag. 
 ## Audio/verbinding
 | # | Bestand/regel | Probleem | Gevolg | Ernst | Status |
 |---|---|---|---|---|---|
-| 1 | `SdrAudioService.kt:83-133` | Geen null-intent- of `ACTION_PLAY`-zonder-connection-bijbeharing; valt door en geeft `START_STICKY` | Na systeemherstart zonder intent/geen connection: geen foreground/audio, 5-s deadline kan ANR/crash | hoog | open |
-| 2 | `PlaybackEngine.kt:53-71` | `attach` start/service only als `!serviceRunning`; na pause/focusverlies niet opnieuw `ensureAudio` | Stream loopt, audio stil, UI toont “streamend”/stale notificatie | hoog | open |
+| 1 | `SdrAudioService.kt:83-133` | Geen null-intent- of `ACTION_PLAY`-zonder-connection-bijbeharing; valt door en geeft `START_STICKY` | Na systeemherstart zonder intent/geen connection: geen foreground/audio, 5-s deadline kan ANR/crash | hoog | gefixct in code (`null`- en `ACTION_PLAY`-zonder-connection → `stopSelf`); live-test nog open |
+| 2 | `PlaybackEngine.kt:53-71` | `attach` start/service only als `!serviceRunning`; na pause/focusverlies niet opnieuw `ensureAudio` | Stream loopt, audio stil, UI toont “streamend”/stale notificatie | hoog | gefixct in code (`attach` zendt nu altijd `ACTION_PLAY`); live-test nog open |
 | 3 | `PlaybackEngine.kt:56-70` | `startForegroundService` in achtergrond niet afgevangen (`ForegroundServiceStartNotAllowedException`); flag al true → geen retry | Connect mislukt als fout terwijl pipeline leeft | midden/hoog | open |
 | 4 | `PlaybackEngine.kt:73-80` + `SdrAudioService.kt:105-116` | `stop()` zet ACTION_STOP queued; `attach` vóór `onDestroy` ziet flag true → nieuwe sessie zonder track | Stilte tot volgende attach | midden | open |
 | 5 | `ReceiverViewModel.kt:608-628` | Voor WebSDR wordt `attach` overgeslagen en de oude pipeline/service niet gestopt; mislukte reconnect laat pipeline op dode connection | Stilte/notificatie zegt nog “speelt” | midden | open |
