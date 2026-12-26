@@ -3,7 +3,7 @@
 Volgorde: hoogste ernst eerst. Elke komende fix: oorzaak repareren, automatische test toevoegen waar mogelijk, committen en VOORTGANG.md bijwerken.
 
 ## Audio (BEVINDINGEN 1–14)
-- [ ] 3. Achtergrond-`startForegroundService` afvangen / beleid voor reconnect achtergrond (PlaybackEngine.attach): geen flag vooruitzetten tot de service start, retry bij app-vooruit, schijnbare fout in plaats van stille connectiefail.
+- [x] 3. Achtergrond-`startForegroundService`: nu deferred bij niet-vooruit en opnieuw geprobeerd bij `onResume` (`AudioServiceStartPolicy` + `onAppForeground/onAppBackground`); policy-unittest (4 tests, totaal 175 roodloos). Live-integratie nog open (geen bereikbare receiver).
 - [ ] 4. Stop/start-race oplossen: stop synchroon of laat `attach` de service altijd herstellen; STOP/PLAY-volgorde en flag alleen na daadwerkelijke shutdown.
 - [ ] 5. WebSDR/andere ohne-audio receivers: oude pipeline/service stoppen en op de nieuwe connection verschuiven (`ReceiverViewModel.establish`), ook bij mislukte reconnect.
 - [ ] 6. `AudioPipeline.start`: buffer wissen + resampler/squelch resetten; connect-then-swap i.p.v. oude connection eerst weg.

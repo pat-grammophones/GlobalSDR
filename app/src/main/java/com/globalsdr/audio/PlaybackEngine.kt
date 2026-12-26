@@ -34,6 +34,8 @@ class PlaybackEngine(
     companion object {
         @Volatile
         var serviceRunning = false
+        @Volatile
+        var appForeground = false
     }
 
     fun play(receiver: SdrReceiver) {
@@ -50,35 +52,58 @@ class PlaybackEngine(
         }
     }
 
+    fun onAppForeground() {
+        appForeground = true
+        val connection = _activeConnection.value ?: return
+        if (serviceRunning) {
+            // Service is alive; leave its pause/play state alone and retry only
+            // when it is not running (e.g. it was stopped or killed).
+            return
+        }
+        startServiceFor(connection)
+    }
+
+    fun onAppBackground() {
+        appForeground = false
+    }
+
+    private fun startServiceFor(connection: SdrConnection): Boolean {
+        return try {
+            context.startForegroundService(
+                Intent(context, SdrAudioService::class.java).setAction(SdrAudioService.ACTION_PLAY)
+            )
+            serviceRunning = true
+            true
+        } catch (e: Exception) {
+            // Android 12+ denies starting a foreground service from the background.
+            // Keep the connection/pipeline and retry when the app is visible again.
+            android.util.Log.w("PlaybackEngine", "Audio service start deferred; retry when visible", e)
+            false
+        }
+    }
+
     fun attach(connection: SdrConnection) {
         _activeConnection.value = connection
         pipeline.start(connection)
-        if (serviceRunning) {
-            // Service already running: ask it to (re)start audio and re-declare
-            // foreground, so a paused or focus-lost stream resumes instead of
-            // staying silent while the UI shows streaming.
-            context.startService(
+        when (AudioServiceStartPolicy.decide(serviceRunning, appForeground, _activeConnection.value != null)) {
+            AudioStartAction.RESUME -> context.startService(
                 Intent(context, SdrAudioService::class.java).setAction(SdrAudioService.ACTION_PLAY)
             )
-        } else {
-            try {
-                context.startForegroundService(
-                    Intent(context, SdrAudioService::class.java).setAction(SdrAudioService.ACTION_PLAY)
-                )
-                serviceRunning = true
-            } catch (e: Exception) {
-                // Background start not allowed (Android 12+): keep the flag false so a
-                // later attempt can retry; connection/pipeline stay alive.
-                android.util.Log.w("PlaybackEngine", "Could not start audio service", e)
-            }
-            val receiver = connection.receiver
-            scope.launch {
-                ServiceLocator.receiverRepository.setLastReceiver(receiver.urlHash)
-                withContext(Dispatchers.Main) {
-                    context.startActivity(
-                        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
+            AudioStartAction.START -> {
+                if (startServiceFor(connection)) {
+                    val receiver = connection.receiver
+                    scope.launch {
+                        ServiceLocator.receiverRepository.setLastReceiver(receiver.urlHash)
+                        withContext(Dispatchers.Main) {
+                            context.startActivity(
+                                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
                 }
+            }
+            AudioStartAction.WAIT -> {
+                // Background (or no connection): defer; onAppForeground retries.
             }
         }
     }

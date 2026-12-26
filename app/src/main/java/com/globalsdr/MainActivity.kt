@@ -88,4 +88,14 @@ class MainActivity : ComponentActivity() {
             repo.setLastReceiver(receiver.urlHash)
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        ServiceLocator.playbackEngine.onAppForeground()
+    }
+
+    override fun onPause() {
+        ServiceLocator.playbackEngine.onAppBackground()
+        super.onPause()
+    }
 }
