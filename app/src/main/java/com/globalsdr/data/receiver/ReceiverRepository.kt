@@ -231,6 +231,117 @@ class ReceiverRepository(
         prefs.edit { putFloat("waterfall_frac_$urlHash", clampWaterfallFraction(fraction)) }
     }
 
+    // ---- Per-receiver settings and local bookmarks -------------------------
+
+    data class ReceiverSettings(
+        val volume: Float = 1f,
+        val squelch: Int = -150,
+        val zoomCenterHz: Long? = null,
+        val zoomSpanHz: Long? = null,
+        val waterfallMinDb: Float = -120f,
+        val waterfallMaxDb: Float = -20f,
+        val spectrumEnabled: Boolean = true,
+        val remember: Boolean = true,
+    )
+
+    data class AppBookmark(
+        val id: String,
+        val frequencyHz: Long,
+        val mode: DemodMode,
+        val label: String,
+    )
+
+    private fun settingsKey(hash: String) = "settings_$hash"
+    private fun bookmarksKey(hash: String) = "bookmarks_$hash"
+
+    fun loadSettings(urlHash: String): ReceiverSettings {
+        val raw = prefs.getString(settingsKey(urlHash), null) ?: return ReceiverSettings()
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return ReceiverSettings()
+        return ReceiverSettings(
+            volume = root.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f),
+            squelch = root.optInt("squelch", -150).coerceIn(-150, 0),
+            zoomCenterHz = if (root.isNull("zoomCenterHz")) null else root.optLong("zoomCenterHz", 0L).takeIf { it > 0L },
+            zoomSpanHz = if (root.isNull("zoomSpanHz")) null else root.optLong("zoomSpanHz", 0L).takeIf { it > 0L },
+            waterfallMinDb = root.optDouble("waterfallMinDb", -120.0).toFloat(),
+            waterfallMaxDb = root.optDouble("waterfallMaxDb", -20.0).toFloat(),
+            spectrumEnabled = root.optBoolean("spectrumEnabled", true),
+            remember = root.optBoolean("remember", true),
+        )
+    }
+
+    suspend fun saveSettings(urlHash: String, settings: ReceiverSettings) = withContext(Dispatchers.IO) {
+        if (!settings.remember) {
+            prefs.edit { remove(settingsKey(urlHash)) }
+            return@withContext
+        }
+        val json = JSONObject()
+            .put("volume", settings.volume)
+            .put("squelch", settings.squelch)
+            .put("zoomCenterHz", settings.zoomCenterHz ?: JSONObject.NULL)
+            .put("zoomSpanHz", settings.zoomSpanHz ?: JSONObject.NULL)
+            .put("waterfallMinDb", settings.waterfallMinDb)
+            .put("waterfallMaxDb", settings.waterfallMaxDb)
+            .put("spectrumEnabled", settings.spectrumEnabled)
+            .put("remember", true)
+        prefs.edit { putString(settingsKey(urlHash), json.toString()) }
+    }
+
+    fun clearSettings(urlHash: String) {
+        prefs.edit { remove(settingsKey(urlHash)) }
+    }
+
+    fun loadBookmarks(urlHash: String): List<AppBookmark> {
+        val raw = prefs.getString(bookmarksKey(urlHash), null) ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                val mode = runCatching { DemodMode.valueOf(o.optString("mode")) }.getOrNull() ?: continue
+                add(
+                    AppBookmark(
+                        id = o.optString("id"),
+                        frequencyHz = o.optLong("frequencyHz", 0L),
+                        mode = mode,
+                        label = o.optString("label", "Bookmark"),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun saveBookmarks(urlHash: String, bookmarks: List<AppBookmark>) {
+        val array = JSONArray()
+        bookmarks.forEach { b ->
+            array.put(
+                JSONObject()
+                    .put("id", b.id)
+                    .put("frequencyHz", b.frequencyHz)
+                    .put("mode", b.mode.name)
+                    .put("label", b.label),
+            )
+        }
+        prefs.edit { putString(bookmarksKey(urlHash), array.toString()) }
+    }
+
+    suspend fun addBookmark(urlHash: String, frequencyHz: Long, mode: DemodMode, label: String) = withContext(Dispatchers.IO) {
+        val bookmarks = loadBookmarks(urlHash).toMutableList()
+        if (bookmarks.none { it.frequencyHz == frequencyHz && it.mode == mode }) {
+            bookmarks.add(AppBookmark(java.util.UUID.randomUUID().toString(), frequencyHz, mode, label))
+        }
+        saveBookmarks(urlHash, bookmarks)
+    }
+
+    suspend fun renameBookmark(urlHash: String, id: String, label: String) = withContext(Dispatchers.IO) {
+        saveBookmarks(
+            urlHash,
+            loadBookmarks(urlHash).map { if (it.id == id) it.copy(label = label) else it },
+        )
+    }
+
+    suspend fun deleteBookmark(urlHash: String, id: String) = withContext(Dispatchers.IO) {
+        saveBookmarks(urlHash, loadBookmarks(urlHash).filterNot { it.id == id })
+    }
+
     fun lastReceiverHash(): String? = prefs.getString(LAST_RECEIVER, null)
 
     suspend fun setLastReceiver(urlHash: String) = withContext(Dispatchers.IO) {

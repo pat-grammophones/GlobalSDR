@@ -28,6 +28,12 @@ open class KiwiConnection(
     private val keepaliveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var keepaliveJob: Job? = null
 
+    init {
+        // Kiwi's demodulator handles these; anything else is rejected by the
+        // server, so they are the only modes offered for a Kiwi connection.
+        setReportedModes(setOf("am", "fm", "nfm", "usb", "lsb", "cw"))
+    }
+
     override suspend fun disconnect() {
         keepaliveJob?.cancel()
         super.disconnect()

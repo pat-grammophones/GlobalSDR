@@ -183,3 +183,29 @@ fun FrequencyInputField(
         }
     }
 }
+/**
+ * Parses a user-typed frequency: a plain number is MHz, while a kHz or Hz
+ * suffix is honoured ("89100 kHz", "89100000 Hz"). Reuses [parseMHz] for the
+ * range check and returns the same result type as the plain-MHz field.
+ */
+internal fun parseFrequencyInput(text: String, range: FrequencyRange): FrequencyParseResult {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return FrequencyParseResult.Invalid(FrequencyError.EMPTY, range.minHz, range.maxHz)
+    val lower = trimmed.lowercase()
+    val (numberPart, multiplier) = when {
+        lower.endsWith("khz") -> trimmed.dropLast(3).trim() to 1_000.0
+        lower.endsWith("mhz") -> trimmed.dropLast(3).trim() to 1_000_000.0
+        lower.endsWith("hz") -> trimmed.dropLast(2).trim() to 1.0
+        else -> trimmed to 1_000_000.0
+    }
+    val value = numberPart.toDoubleOrNull()
+    if (value == null || !value.isFinite()) {
+        return FrequencyParseResult.Invalid(FrequencyError.INVALID, range.minHz, range.maxHz)
+    }
+    val hz = Math.round(value * multiplier)
+    if (hz <= 0L) return FrequencyParseResult.Invalid(FrequencyError.NON_POSITIVE, range.minHz, range.maxHz)
+    if (hz < range.minHz || hz > range.maxHz) {
+        return FrequencyParseResult.Invalid(FrequencyError.OUT_OF_RANGE, range.minHz, range.maxHz)
+    }
+    return FrequencyParseResult.Ok(hz)
+}

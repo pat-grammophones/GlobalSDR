@@ -148,6 +148,7 @@ val BAND_PRESETS = listOf(
     BandPreset("vhf-144", "VHF 144 MHz", 144_000_000L, 6_000_000L),
     BandPreset("uhf-433", "UHF 433 MHz", 433_000_000L, 20_000_000L),
     BandPreset("fm-98", "FM 98 MHz", 98_000_000L, 1_800_000L),
+    BandPreset("fm-95", "FM 95 MHz", 95_000_000L, 2_000_000L),
 )
 
 internal object WaterfallMapping {
@@ -226,6 +227,20 @@ class ReceiverViewModel(
         private set
     var waterfallContrast by mutableStateOf(1f)
         private set
+    /** Waterfall dB window (low/high) shown by the renderer. */
+    var waterfallMinDb by mutableStateOf(-120f)
+        private set
+    var waterfallMaxDb by mutableStateOf(-20f)
+        private set
+    /** Spectrum strip on/off for the current receiver. */
+    var spectrumEnabled by mutableStateOf(true)
+        private set
+    /** Modulations the connected server advertised; empty when unreported. */
+    var reportedModes by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** Per-receiver settings loaded from disk (null until the first open). */
+    var settingsRemember by mutableStateOf(true)
+        private set
     var peakDb by mutableStateOf(-120f)
         private set
     var sMeter by mutableStateOf(0f)
@@ -240,7 +255,7 @@ class ReceiverViewModel(
     var filterBandwidthHz by mutableStateOf(FilterBandwidth.defaultFor(mode))
         private set
     /** Waterfall height as a fraction of the available scope height, persisted per receiver. */
-    var waterfallFraction by mutableStateOf(0.45f)
+    var waterfallFraction by mutableStateOf(0.7f)
         private set
     var entries by mutableStateOf<List<FrequencyEntry>>(emptyList())
     var isReconnecting by mutableStateOf(false)
@@ -290,6 +305,9 @@ class ReceiverViewModel(
 
     private val _bookmarks = MutableStateFlow<List<ServerBookmark>>(emptyList())
     val bookmarks: StateFlow<List<ServerBookmark>> = _bookmarks.asStateFlow()
+    /** Local per-server bookmarks (save/rename/delete), separate from server bookmarks. */
+    private val _localBookmarks = MutableStateFlow<List<ReceiverRepository.AppBookmark>>(emptyList())
+    val localBookmarks: StateFlow<List<ReceiverRepository.AppBookmark>> = _localBookmarks.asStateFlow()
     private var displayInitialized = false
     private var waterfallRowCounter = 0
     private var pendingBand: BandPreset? = null
@@ -312,6 +330,8 @@ class ReceiverViewModel(
     private var pendingTuning: Pair<Long, DemodMode>? = null
     private var bandwidthJob: Job? = null
     private var pendingBandwidthHz: Int? = null
+    private var pendingView: Pair<Long, Long>? = null
+    private var persistJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -335,11 +355,35 @@ class ReceiverViewModel(
         waterfallReset++
         waterfallFullStartHz = 0
         waterfallFullSpanHz = 0
-        waterfallFraction = repository.loadWaterfallFraction(receiver.urlHash) ?: 0.45f
+        val savedFraction = repository.loadWaterfallFraction(receiver.urlHash)
+        // Keep the waterfall tall enough to be useful on short screens; the
+        // user can still drag it shorter afterwards.
+        waterfallFraction = (savedFraction ?: 0.7f).coerceIn(0.6f, 0.98f)
         displayInitialized = false
         lastWaterfallRow = null
         lastWaterfallTime = 0L
         waterfallAccMs = 0L
+        // Per-receiver settings: volume, squelch, zoom, waterfall window and
+        // the spectrum strip. Applied before the first frame so the UI and the
+        // server agree immediately.
+        val settings = repository.loadSettings(receiver.urlHash)
+        settingsRemember = settings.remember
+        volume = settings.volume.coerceIn(0f, 1f)
+        AudioControl.volume = if (muted) 0f else volume
+        squelch = settings.squelch.coerceIn(-150, 0)
+        squelchUserSet = true
+        AudioControl.squelch = squelch
+        waterfallMinDb = settings.waterfallMinDb.coerceIn(-120f, 0f)
+        waterfallMaxDb = settings.waterfallMaxDb.coerceIn(-120f, 0f)
+        if (waterfallMaxDb <= waterfallMinDb) {
+            waterfallMinDb = -120f
+            waterfallMaxDb = -20f
+        }
+        spectrumEnabled = settings.spectrumEnabled
+        pendingView = if (settings.zoomCenterHz != null && settings.zoomSpanHz != null) {
+            settings.zoomCenterHz to settings.zoomSpanHz
+        } else null
+        _localBookmarks.value = repository.loadBookmarks(receiver.urlHash)
         frequency = receiver.defaultFrequencyHz ?: frequency
         val defaultMode = receiver.defaultMode
         if (tuneTo != null) {
@@ -385,6 +429,101 @@ class ReceiverViewModel(
         if (hash != null) {
             viewModelScope.launch { repository.saveWaterfallFraction(hash, clamped) }
         }
+    }
+
+    private fun currentSettings(): ReceiverRepository.ReceiverSettings =
+        ReceiverRepository.ReceiverSettings(
+            volume = volume,
+            squelch = squelch,
+            zoomCenterHz = centerHz.takeIf { it > 0L },
+            zoomSpanHz = spanHz.takeIf { it > 0L },
+            waterfallMinDb = waterfallMinDb,
+            waterfallMaxDb = waterfallMaxDb,
+            spectrumEnabled = spectrumEnabled,
+            remember = settingsRemember,
+        )
+
+    /** Persists the per-server settings (frequency/mode are saved by [tune]). */
+    private fun persistSettings() {
+        val hash = receiver?.urlHash ?: return
+        val settings = currentSettings()
+        viewModelScope.launch { repository.saveSettings(hash, settings) }
+    }
+
+    /**
+     * Debounced persistence for continuous gestures (pan/zoom). Writing
+     * SharedPreferences on every frame would waste disk I/O and battery, so the
+     * last state is written once the gesture settles.
+     */
+    private fun persistSettingsSoon() {
+        persistJob?.cancel()
+        persistJob = viewModelScope.launch {
+            delay(350)
+            persistSettings()
+        }
+    }
+
+    fun changeWaterfallLevels(minDb: Float, maxDb: Float) {
+        val lo = minDb.coerceIn(-120f, 0f)
+        var hi = maxDb.coerceIn(-120f, 0f)
+        if (hi <= lo) hi = (lo + 10f).coerceAtMost(0f)
+        waterfallMinDb = lo
+        waterfallMaxDb = hi
+        persistSettings()
+    }
+
+    fun setSpectrumStripEnabled(enabled: Boolean) {
+        spectrumEnabled = enabled
+        persistSettings()
+    }
+
+    fun setRememberSettings(remember: Boolean) {
+        settingsRemember = remember
+        persistSettings()
+    }
+
+    fun resetSavedSettings() {
+        val hash = receiver?.urlHash ?: return
+        viewModelScope.launch {
+            repository.clearSettings(hash)
+            settingsRemember = true
+            waterfallMinDb = -120f
+            waterfallMaxDb = -20f
+            spectrumEnabled = true
+            volume = 1f
+            AudioControl.volume = if (muted) 0f else 1f
+            squelch = -150
+            AudioControl.squelch = -150
+            pendingView = null
+            if (waterfallFullSpanHz > 0L) {
+                centerHz = waterfallFullStartHz + waterfallFullSpanHz / 2
+                spanHz = waterfallFullSpanHz
+            }
+            persistSettings()
+        }
+    }
+
+    /** Zoom out to the whole receiver band. */
+    fun zoomFullOut() {
+        if (waterfallFullSpanHz > 0L) {
+            setView(waterfallFullStartHz + waterfallFullSpanHz / 2, waterfallFullSpanHz)
+        }
+    }
+
+    /** Zoom all the way in on the current frequency (50 kHz window). */
+    fun zoomFullIn() {
+        val span = ZoomSpan.MIN_HZ
+        val center = if (waterfallFullSpanHz > 0L) {
+            frequency.coerceIn(waterfallFullStartHz + span / 2, waterfallFullStartHz + waterfallFullSpanHz - span / 2)
+        } else {
+            frequency
+        }
+        setView(center, span)
+    }
+
+    /** Reconnect to the current server without changing the tuning. */
+    fun reconnect() {
+        connectTo()
     }
 
     fun connectTo() {
@@ -644,6 +783,7 @@ class ReceiverViewModel(
                     }
                     syncActiveVfo()
                 } }
+            launch { conn.reportedModes.collect { modes -> reportedModes = modes } }
             launch {
                 conn.spectrumFrames.collect { frame ->
                     spectrumFrame = frame
@@ -708,19 +848,24 @@ class ReceiverViewModel(
                         waterfallFullStartHz = fullStart
                         waterfallFullSpanHz = fullSpan
                         if (!displayInitialized || fullChanged) {
-                            val preset = pendingBand
-                            if (!displayInitialized && preset != null) {
-                                centerHz = preset.centerHz
-                                spanHz = preset.spanHz.coerceAtMost(fullSpan)
-                                pendingBand = null
-                            } else {
-                                // First frame for this receiver (or a new full band):
-                                // show the whole band, then keep the user's zoom/pan.
-                                centerHz = fullStart + fullSpan / 2
-                                spanHz = fullSpan
+                                val preset = pendingBand
+                                val saved = pendingView
+                                if (!displayInitialized && preset != null) {
+                                    centerHz = preset.centerHz
+                                    spanHz = preset.spanHz.coerceAtMost(fullSpan)
+                                    pendingBand = null
+                                } else if (!displayInitialized && saved != null) {
+                                    // Restore the per-server zoom on the first frame.
+                                    setView(saved.first, saved.second)
+                                    pendingView = null
+                                } else {
+                                    // First frame for this receiver (or a new full band):
+                                    // show the whole band, then keep the user's zoom/pan.
+                                    centerHz = fullStart + fullSpan / 2
+                                    spanHz = fullSpan
+                                }
+                                displayInitialized = true
                             }
-                            displayInitialized = true
-                        }
                     }
                     waterfallBinsAreDb = frame.binsAreDb
                 }
@@ -850,6 +995,10 @@ class ReceiverViewModel(
         }
         frequencyError = null
         if (!displayInitialized) pendingBand = preset
+        if (preset.id == "fm-95" || preset.id == "fm-98") {
+            mode = DemodMode.FM
+            filterBandwidthHz = 200_000
+        }
         setView(preset.centerHz, preset.spanHz)
         frequency = preset.centerHz
         val hash = receiver?.urlHash
@@ -925,16 +1074,19 @@ class ReceiverViewModel(
     fun changeVolume(value: Float) {
         volume = value.coerceIn(0f, 1f)
         AudioControl.volume = if (muted) 0f else volume
+        persistSettings()
     }
 
     fun setMutedEnabled(value: Boolean) {
         muted = value
         AudioControl.volume = if (value) 0f else volume
+        persistSettings()
     }
 
     fun changeSquelch(level: Int) {
         applySquelch(level, userSet = true)
         connection?.setSquelch(level)
+        persistSettings()
     }
 
     fun changeNoiseReduction(value: Int) {
@@ -1008,6 +1160,7 @@ class ReceiverViewModel(
     fun panAndTune(newCenter: Long) {
         centerHz = newCenter
         frequency = newCenter
+        persistSettingsSoon()
         val now = System.currentTimeMillis()
         if (now - lastTuneAt >= 50L) {
             lastTuneAt = now
@@ -1098,6 +1251,7 @@ class ReceiverViewModel(
             }
             centerHz = c
         }
+        persistSettingsSoon()
     }
 
     fun strongestFrequency(): Long? {
@@ -1130,6 +1284,39 @@ class ReceiverViewModel(
 
     fun addFrequency(freq: Long, mode: DemodMode, label: String) {
         viewModelScope.launch { frequencies.addCustom(freq, mode, label) }
+    }
+
+    // ---- Local bookmarks (save / pick / rename / delete) --------------------
+
+    private fun currentHash(): String? = receiver?.urlHash
+
+    fun saveCurrentBookmark(label: String) {
+        val hash = currentHash() ?: return
+        val clean = label.trim().ifEmpty { "Bookmark ${_localBookmarks.value.size + 1}" }
+        viewModelScope.launch {
+            repository.addBookmark(hash, frequency, mode, clean)
+            _localBookmarks.value = repository.loadBookmarks(hash)
+        }
+    }
+
+    fun renameLocalBookmark(id: String, label: String) {
+        val hash = currentHash() ?: return
+        viewModelScope.launch {
+            repository.renameBookmark(hash, id, label)
+            _localBookmarks.value = repository.loadBookmarks(hash)
+        }
+    }
+
+    fun deleteLocalBookmark(id: String) {
+        val hash = currentHash() ?: return
+        viewModelScope.launch {
+            repository.deleteBookmark(hash, id)
+            _localBookmarks.value = repository.loadBookmarks(hash)
+        }
+    }
+
+    fun tuneBookmark(bookmark: ReceiverRepository.AppBookmark) {
+        tune(bookmark.frequencyHz, bookmark.mode)
     }
 
     override fun onCleared() {

@@ -6,9 +6,12 @@ package com.globalsdr.domain.model
 enum class SdrProtocol { KIWI, OPENWEBRX, WEBSDR, WEB888, FMDX }
 
 enum class DemodMode { AM, LSB, USB, CW, FM, NFM, WFM,
+    // Additional modes advertised by OpenWebRX servers. They are only shown
+    // when the server reports support; the app never pretends otherwise.
+    SAM, BCFM, IQ, DMR, DSTAR, NXDN, YSF, FUSION, P25, DAB, HDR,
     // Digital modes that OpenWebRX bookmarks can carry. They are tuned and
     // displayed from the server bookmark, but stay out of the analog mode row.
-    DMR, DSTAR, YSF, FUSION, PSK, RTTY, FT8, FT4, JS8, WSPR, JT9, APRS, WINS,
+    PSK, RTTY, FT8, FT4, JS8, WSPR, JT9, APRS, WINS,
 }
 
 /** True for modes the server demodulates but the app's analog mode row omits. */

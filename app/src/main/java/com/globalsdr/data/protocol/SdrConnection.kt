@@ -34,6 +34,13 @@ interface SdrConnection {
     /** Server audio rate in Hz, once known (12000, 20250, 48000, ...). */
     val audioSampleRate: StateFlow<Int>
 
+    /**
+     * Modulation names the server advertised (lower-case). Empty means the
+     * protocol did not report them; callers must then use conservative
+     * protocol defaults and never claim a mode the server did not advertise.
+     */
+    val reportedModes: StateFlow<Set<String>>
+
     suspend fun connect()
     suspend fun disconnect()
     suspend fun tune(frequencyHz: Long, mode: DemodMode, bandwidthHz: Int = 0)

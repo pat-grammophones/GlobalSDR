@@ -27,6 +27,7 @@ internal class WaterfallRenderer {
     private val green = IntArray(9)
     private val blue = IntArray(9)
     private var scratchRow = IntArray(0)
+    private val renderLock = Any()
 
     private var initialized = false
     private var validRows = 0
@@ -38,6 +39,8 @@ internal class WaterfallRenderer {
     private var lastBinsAreDb = true
     private var lastOffset = Float.NaN
     private var lastContrast = Float.NaN
+    private var lastMinDb = Float.NaN
+    private var lastMaxDb = Float.NaN
 
     val image: ImageBitmap? get() = bitmap?.asImageBitmap()
 
@@ -53,6 +56,8 @@ internal class WaterfallRenderer {
         lastBinsAreDb = true
         lastOffset = Float.NaN
         lastContrast = Float.NaN
+        lastMinDb = Float.NaN
+        lastMaxDb = Float.NaN
         initialized = true
         bitmap?.eraseColor(0)
     }
@@ -62,6 +67,27 @@ internal class WaterfallRenderer {
         binsAreDb: Boolean,
         offsetDb: Float,
         contrast: Float,
+        minDb: Float,
+        maxDb: Float,
+        frames: Int,
+        fullStartHz: Long,
+        fullSpanHz: Long,
+        centerHz: Long,
+        spanHz: Long,
+        widthPx: Int,
+        heightPx: Int,
+    ): Boolean =
+        synchronized(renderLock) {
+            renderLocked(rows, binsAreDb, offsetDb, contrast, minDb, maxDb, frames, fullStartHz, fullSpanHz, centerHz, spanHz, widthPx, heightPx)
+        }
+
+    private fun renderLocked(
+        rows: List<ByteArray>,
+        binsAreDb: Boolean,
+        offsetDb: Float,
+        contrast: Float,
+        minDb: Float,
+        maxDb: Float,
         frames: Int,
         fullStartHz: Long,
         fullSpanHz: Long,
@@ -75,9 +101,10 @@ internal class WaterfallRenderer {
             reset()
             initialized = true
         }
-        val paletteChanged = binsAreDb != lastBinsAreDb || offsetDb != lastOffset || contrast != lastContrast
+        val paletteChanged = binsAreDb != lastBinsAreDb || offsetDb != lastOffset ||
+            contrast != lastContrast || minDb != lastMinDb || maxDb != lastMaxDb
         if (paletteChanged) {
-            for (i in 0..255) colors[i] = colorFor(i, binsAreDb, offsetDb, contrast)
+            for (i in 0..255) colors[i] = colorFor(i, binsAreDb, offsetDb, contrast, minDb, maxDb)
             lastBinsAreDb = binsAreDb
             lastOffset = offsetDb
             lastContrast = contrast
@@ -85,7 +112,10 @@ internal class WaterfallRenderer {
         val sizeChanged = widthPx != width || heightPx != height
         val fullChanged = fullStartHz != lastFullStart || fullSpanHz != lastFullSpan
         val mappingChanged = centerHz != lastCenter || spanHz != lastSpan
-        if (sizeChanged || fullChanged || mappingChanged || !initialized) {
+        val buffersChanged = fullBins.size != fullBandWidth * heightPx ||
+            pixels.size != widthPx * heightPx ||
+            bins.size != widthPx * heightPx
+        if (sizeChanged || fullChanged || mappingChanged || buffersChanged || !initialized) {
             ensureSize(widthPx, heightPx)
             rebuild(
                 rows, binsAreDb, offsetDb, fullStartHz, fullSpanHz,
@@ -156,7 +186,7 @@ internal class WaterfallRenderer {
     }
 
     private fun ensureSize(w: Int, h: Int) {
-        if (width == w && height == h && bitmap != null) return
+        if (width == w && height == h && bitmap != null && fullBins.size == fullBandWidth * h) return
         width = w
         height = h
         bins = IntArray(w * h)
@@ -179,7 +209,15 @@ internal class WaterfallRenderer {
         h: Int,
     ) {
         ensureSize(w, h)
-        val n = minOf(rows.size, h)
+        if (fullBins.size != fullBandWidth * h || fullHeight != h) {
+            fullBins = IntArray(fullBandWidth * h)
+            fullHeight = h
+        }
+        if (pixels.size != w * h || bins.size != w * h) {
+            pixels = IntArray(w * h)
+            bins = IntArray(w * h)
+        }
+        val n = minOf(rows.size, h, fullBins.size / fullBandWidth)
         for (y in 0 until n) {
             val row = rows[y]
             if (row.isEmpty()) continue
@@ -293,10 +331,22 @@ internal class WaterfallRenderer {
         return v[4]
     }
 
-    private fun colorFor(bin: Int, binsAreDb: Boolean, offsetDb: Float, contrast: Float): Int {
-        val v = ((bin and 0xff) / 255f * contrast).coerceIn(0f, 1f)
-        val scaled = (v * 255f).roundToInt()
-        return if (binsAreDb) WaterfallPalette.colorForDb(WaterfallPalette.byteToDb(scaled) + offsetDb)
-        else WaterfallPalette.colorForMagnitude(scaled)
+    private fun colorFor(
+        bin: Int,
+        binsAreDb: Boolean,
+        offsetDb: Float,
+        contrast: Float,
+        minDb: Float,
+        maxDb: Float,
+    ): Int {
+        // The min/max window remaps the 0..255 row byte onto the chosen dB
+        // range, so the user can mute the noise floor or pull up weak signals.
+        val v = (((bin and 0xff) / 255f) * contrast).coerceIn(0f, 1f)
+        return if (binsAreDb) {
+            val db = minDb + v * (maxDb - minDb)
+            WaterfallPalette.colorForDb(db + offsetDb)
+        } else {
+            WaterfallPalette.colorForMagnitude((v * 255f).roundToInt())
+        }
     }
 }

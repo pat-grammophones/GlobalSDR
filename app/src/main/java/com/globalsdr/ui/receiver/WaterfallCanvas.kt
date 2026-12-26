@@ -16,7 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -32,7 +34,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -67,6 +71,9 @@ fun WaterfallCanvas(
     onBandwidthEnd: () -> Unit = {},
     markers: List<FrequencyMarker> = emptyList(),
     mode: DemodMode? = null,
+    waterfallMinDb: Float = -120f,
+    waterfallMaxDb: Float = -20f,
+    onProbeFrequency: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var widthPx by remember { mutableIntStateOf(0) }
@@ -76,6 +83,10 @@ fun WaterfallCanvas(
     val currentWidthPx by rememberUpdatedState(widthPx)
     val currentFrequencyHz by rememberUpdatedState(frequencyHz)
     val currentBandwidthHz by rememberUpdatedState(filterBandwidthHz)
+    var probeHz by remember { mutableLongStateOf(0L) }
+    var probeVisible by remember { mutableStateOf(false) }
+    var probeX by remember { mutableFloatStateOf(0f) }
+    var probeY by remember { mutableFloatStateOf(0f) }
     val rows = viewModel.waterfallRows
     val binsAreDb = viewModel.waterfallBinsAreDb
     val renderer = remember { WaterfallRenderer() }
@@ -110,6 +121,7 @@ fun WaterfallCanvas(
         val changed = withContext(Dispatchers.Default) {
             renderer.render(
                 snapshot, binsAreDb, viewModel.displayOffsetDb, viewModel.waterfallContrast,
+                viewModel.waterfallMinDb, viewModel.waterfallMaxDb,
                 viewModel.waterfallVersion,
                 fullBandStartHz, fullBandSpanHz, centerHz, spanHz, widthPx, heightPx,
             )
@@ -200,14 +212,17 @@ fun WaterfallCanvas(
                                                 // Single tap tunes to the frequency under
                                                 // the pointer. Left edge = lowest,
                                                 // right edge = highest (spectrum/ruler).
-                                                onTune(
-                                                    SpectrumMapping.freqAt(
-                                                        currentCenterHz,
-                                                        currentSpanHz,
-                                                        currentWidthPx,
-                                                        down.position.x,
-                                                    ),
+                                                val tappedHz = SpectrumMapping.freqAt(
+                                                    currentCenterHz,
+                                                    currentSpanHz,
+                                                    currentWidthPx,
+                                                    down.position.x,
                                                 )
+                                                onTune(tappedHz)
+                                                probeHz = tappedHz
+                                                probeX = down.position.x
+                                                probeY = down.position.y
+                                                probeVisible = true
                                             }
                                         }
                                         finished = true
@@ -280,6 +295,10 @@ fun WaterfallCanvas(
                                                 startFine,
                                             )
                                             onPan(newCenter)
+                                            probeHz = newCenter
+                                            probeX = change.position.x
+                                            probeY = change.position.y
+                                            probeVisible = true
                                         }
                                         // Vertical movement is left unconsumed so a parent
                                         // scroll can take it; no tuning on vertical drags.
@@ -325,6 +344,17 @@ fun WaterfallCanvas(
                 .background(Color(0x99000000)),
         ) {
             Text(String.format(Locale.US, "%.6f MHz", frequencyHz / 1_000_000.0), color = Color.White, fontSize = 12.sp)
+        }
+        if (probeVisible && probeHz > 0L) {
+            Text(
+                text = String.format(Locale.US, "%.6f MHz", probeHz / 1_000_000.0),
+                modifier = Modifier
+                    .offset { IntOffset(probeX.roundToInt(), probeY.roundToInt()) }
+                    .background(Color(0xCC000000))
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                color = Color.White,
+                fontSize = 11.sp,
+            )
         }
     }
 }

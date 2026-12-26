@@ -24,10 +24,17 @@ object OpenWebRxProtocol {
         "nfm" -> DemodMode.NFM
         "fm" -> DemodMode.FM
         "wfm" -> DemodMode.WFM
+        "sam" -> DemodMode.SAM
+        "bcmf" -> DemodMode.BCFM
+        "iq" -> DemodMode.IQ
         "dmr" -> DemodMode.DMR
         "dstar" -> DemodMode.DSTAR
+        "nxdn" -> DemodMode.NXDN
         "ysf" -> DemodMode.YSF
         "fusion" -> DemodMode.FUSION
+        "p25" -> DemodMode.P25
+        "dab" -> DemodMode.DAB
+        "hdr" -> DemodMode.HDR
         "psk" -> DemodMode.PSK
         "rtty" -> DemodMode.RTTY
         "ft8" -> DemodMode.FT8

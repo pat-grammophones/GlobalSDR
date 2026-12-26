@@ -78,6 +78,18 @@ abstract class BaseSdrConnection(
     private val _demodMode = MutableStateFlow(DemodMode.USB)
     override val demodMode: StateFlow<DemodMode> = _demodMode.asStateFlow()
 
+    /**
+     * Modulation names the server advertised (lower-case, normalised by
+     * ModeSupport). Empty means the protocol did not report them, in which case
+     * the caller falls back to the protocol's conservative defaults.
+     */
+    private val _reportedModes = MutableStateFlow<Set<String>>(emptySet())
+    override val reportedModes: StateFlow<Set<String>> = _reportedModes.asStateFlow()
+
+    protected fun setReportedModes(modes: Set<String>) {
+        _reportedModes.value = modes
+    }
+
     private val _audioSampleRate = MutableStateFlow(12_000)
     override val audioSampleRate: StateFlow<Int> = _audioSampleRate.asStateFlow()
 

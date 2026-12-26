@@ -35,8 +35,9 @@ class OpenWebRxConnection(
     // messages and only some carry a SYNC header, so state must persist.
     private val audioDecoder = OpenWebRxProtocol.AdpcmStreamDecoder()
     private val hdAudioDecoder = OpenWebRxProtocol.AdpcmStreamDecoder()
-    private val _decoders = MutableStateFlow<List<String>>(emptyList())
-    val decoders: StateFlow<List<String>> = _decoders.asStateFlow()
+    // Modes/decoders the server advertised, normalised for ModeSupport.
+    private val reportedModeSet = mutableSetOf<String>()
+    private fun publishReportedModes() = setReportedModes(reportedModeSet.toSet())
     private val _bookmarks = MutableStateFlow<List<ServerBookmark>>(emptyList())
     val bookmarks: StateFlow<List<ServerBookmark>> = _bookmarks.asStateFlow()
 
@@ -182,7 +183,7 @@ class OpenWebRxConnection(
                 val arr = root.optJSONArray("value") ?: return
                 for (i in 0 until arr.length()) {
                     arr.optJSONObject(i)?.optString("modulation")?.let { m ->
-                        _decoders.value = (_decoders.value + m).distinct()
+                        reportedModeSet.add(m); publishReportedModes()
                     }
                 }
             }
@@ -197,7 +198,7 @@ class OpenWebRxConnection(
                 listOf("adsb", "ft8", "aprs", "drm", "hfdl", "uas", "sat").forEach { key ->
                     if (features.optBoolean(key, false)) names.add(key.uppercase())
                 }
-                if (names.isNotEmpty()) _decoders.value = (_decoders.value + names).distinct()
+                reportedModeSet.addAll(names); publishReportedModes()
             }
         }
     }
@@ -315,7 +316,9 @@ class OpenWebRxConnection(
                 }
             }
         }
-        _decoders.value = names.distinct()
+        reportedModeSet.clear()
+            reportedModeSet.addAll(names)
+            publishReportedModes()
     }
 
     private fun wsUrl(receiver: SdrReceiver, path: String): String {

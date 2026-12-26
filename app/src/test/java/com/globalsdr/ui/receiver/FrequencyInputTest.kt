@@ -42,3 +42,25 @@ class FrequencyInputTest {
         assertEquals(87_500_000L, frequencyRangeFor(com.globalsdr.domain.model.Band.FM).minHz)
     }
 }
+class ParseFrequencyInputTest {
+    private val vhf = frequencyRangeFor(com.globalsdr.domain.model.Band.VHF)
+
+    @Test
+    fun plainNumberIsMHz() {
+        assertEquals(145_500_000L, (parseFrequencyInput("145.5", vhf) as FrequencyParseResult.Ok).hz)
+    }
+
+    @Test
+    fun suffixIsHonoured() {
+        assertEquals(89_100_000L, (parseFrequencyInput("89100 kHz", vhf) as FrequencyParseResult.Ok).hz)
+        assertEquals(145_500_000L, (parseFrequencyInput("145500000 Hz", vhf) as FrequencyParseResult.Ok).hz)
+        assertEquals(145_500_000L, (parseFrequencyInput("145.5 MHz", vhf) as FrequencyParseResult.Ok).hz)
+    }
+
+    @Test
+    fun rejectsBadSuffixAndRange() {
+        assertTrue(parseFrequencyInput("abc kHz", vhf) is FrequencyParseResult.Invalid)
+        assertTrue(parseFrequencyInput("300.001 MHz", vhf) is FrequencyParseResult.Invalid)
+        assertTrue(parseFrequencyInput("0 Hz", vhf) is FrequencyParseResult.Invalid)
+    }
+}
