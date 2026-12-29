@@ -25,12 +25,19 @@ class AudioPipeline(
 
     fun start(connection: SdrConnection) {
         job?.cancel()
+        // Drop samples buffered from the previous stream: a stale block would be
+        // played as if it belonged to the new connection (and at the wrong rate).
+        buffer.clear()
         AudioDiagnostics.reset(AudioRates.OUTPUT)
         squelchGate.reset()
         job = scope.launch {
             connection.audioSampleRate
                 .flatMapLatest { rate ->
                     Log.d("AudioDiag", "audio rate=$rate output=${AudioRates.OUTPUT}")
+                    // Reaching a new rate discards whatever was buffered for the
+                    // old one, so the first output block matches the new rate.
+                    buffer.clear()
+                    squelchGate.reset()
                     val resampler = if (rate == AudioRates.OUTPUT) null else Resampler(rate, AudioRates.OUTPUT)
                     connection.audioStream
                         .map { frame ->

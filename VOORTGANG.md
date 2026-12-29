@@ -21,7 +21,7 @@
 
 ## Open
 - Live OpenWebRX-connect + audio bevestigd (62.194.22.38, 161,975 USB, RMS ~0,25/peak ~26361, geen clip/glitches/stilte). Retunen (share link/bookmark/entry) is nu gefix en op de tablet getest; de server is tijdelijk vol, dus geen live-audio-test mogelijk.
-- Audio findings 5–7 en 14 blijven open (WebSDR-pipeline, buffer-clear, teardown in onDestroy, tune-jobs/singleton-race).
+- Audio findings 7 en 14 blijven open; 5 en 6 zijn gefix (zie hieronder).
 - UI findings 15–21 en dode code 22–23 nog niet aangepast; breed lay-out ControlMenu op de tablet verifiëren.
 - Volledige per-component historie voor alle schermen (deels in `VERGELIJKING.md`).
 
@@ -38,5 +38,10 @@
 - [x] Frequentie-hint tikbaar: de "Tap to enter a frequency"-regel is nu zelf een klik (previously only the big box). Getest: tik op de hint opent het keuzebord; invoer 7,15 MHz / 112,3 MHz (buiten band → foutmelding) werkt.
 - [x] Opdrachtgever's testdata opgeruimd: een verkeerde gebruiker-receiver met host `62.194.22.388073` (port erin) uit de app-data verwijderd.
 
+## Ronde 2 — audio 5/6 (27-12)
+- [x] WebSDR/andere zonder-audio receivers schuiven correct (`ReceiverViewModel.establish`): eerst verbinden, dan audio naar de nieuwe connection. Voor niet-WebSDR rolt `PlaybackEngine.attach` de oude pipeline stoppen vóór de nieuwe start; bij WebSDR (geen audio) doet `detach()` dat en wordt de oude connection pas daarna disconnected. Mislukte auto-reconnect: bij non-retryable fout of retries op `playback.stop()` vóór de foutmelding. Expliciete wisseling die faalt houdt bewust de oude audio (anders stille op een tijdelijke fout) — niet in dit commit.
+- [x] `AudioPipeline.start` wist de buffer en reset de squelch-gate; een rate-wissel doet hetzelfde, zodat geen blokken van het oude sampletarief in de buffer blijven. Nieuw `AudioPipelineTest` (2 tests: start wist oude buffer; rate-wissel wist buffer en blijft leeg). Build/183 tests ok, APK gebouwd; live-audio-test nog geblokkeerd (server "Too many clients" / geen bereikbare receiver).
+- [ ] Nog open: teardown in `onDestroy` (finding 7), tune/jobs-race en singleton-engine ownership (finding 14), breed lay-out ControlMenu (15), dode code (22–23).
+
 ## Volgende stap
-- Ronde 2: audio findings 1/2/4/5 repareren + automaatest waar mogelijk; dode code verwijderen; bouwen/testen/op tablet verifiëren; per fix commit.
+- Ronde 2: audio findings 7 en 14 repareren + automatische test waar mogelijk; dode code verwijderen; bouwen/testen/op tablet verifiëren; per fix commit.

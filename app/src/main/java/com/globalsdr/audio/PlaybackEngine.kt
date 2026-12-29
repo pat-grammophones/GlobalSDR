@@ -82,8 +82,18 @@ class PlaybackEngine(
         }
     }
 
-    fun attach(connection: SdrConnection) {
+    /**
+     * Points audio at [connection], stopping the pipeline still fed by the
+     * previous connection first so stale frames from that stream cannot enter
+     * the shared buffer. Returns the displaced connection so the caller can
+     * disconnect it after the new stream is producing.
+     */
+    fun attach(connection: SdrConnection): SdrConnection? {
+        val previous = _activeConnection.value
         _activeConnection.value = connection
+        if (previous != null && previous !== connection) {
+            pipeline.stop()
+        }
         pipeline.start(connection)
         when (AudioServiceStartPolicy.decide(serviceRunning, appForeground, _activeConnection.value != null)) {
             AudioStartAction.RESUME -> context.startService(
@@ -106,6 +116,27 @@ class PlaybackEngine(
                 // Background (or no connection): defer; onAppForeground retries.
             }
         }
+        return previous
+    }
+
+    /**
+     * Stops audio without touching the connection: used for receivers without
+     * audio (WebSDR), where the caller still owns and disconnects the previous
+     * connection. Returns the dropped connection so the caller can disconnect
+     * it once the new stream is up.
+     */
+    fun detach(): SdrConnection? {
+        val previous = _activeConnection.value
+        _activeConnection.value = null
+        pipeline.stop()
+        if (serviceRunning) {
+            // Only touch the service when it is alive: starting it from the
+            // background would be denied anyway and gains nothing here.
+            runCatching {
+                context.startService(Intent(context, SdrAudioService::class.java).setAction(SdrAudioService.ACTION_STOP))
+            }
+        }
+        return previous
     }
 
     suspend fun stop() {

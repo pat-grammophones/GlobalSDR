@@ -616,13 +616,26 @@ class ReceiverViewModel(
      * the same audio attach, collector setup and tuning resync.
      */
     private suspend fun establish(target: SdrReceiver, resyncTuning: Boolean): SdrConnection {
-        connection?.let { runCatching { it.disconnect() } }
+        // Open the new connection before dropping the old one: if the connect
+        // fails the previous receiver stays audible instead of stranding the
+        // user on silence. Audio is swapped only after the new connection is up.
+        val previous = connection
         val conn = connect.connect(target)
         connection = conn
         _bookmarks.value = emptyList()
         target.squelch?.let { conn.setSquelch(it) }
-        if (target.protocol != com.globalsdr.domain.model.SdrProtocol.WEBSDR) {
+        val displaced = if (target.protocol != com.globalsdr.domain.model.SdrProtocol.WEBSDR) {
+            // Stops the pipeline still fed by the previous connection so its
+            // frames cannot leak into the new stream's buffer.
             playback.attach(conn)
+        } else {
+            // WebSDR has no audio: drop the old pipeline/service instead of
+            // leaving it draining a connection that is about to be replaced.
+            playback.detach()
+        }
+        val stale = displaced ?: previous
+        if (stale !== null && stale !== conn) {
+            runCatching { stale.disconnect() }
         }
         collect(conn)
         if (resyncTuning) {
@@ -676,6 +689,9 @@ class ReceiverViewModel(
                     )
                     if (!retryable) {
                         isReconnecting = false
+                        // The old connection is dead: drop the pipeline/service
+                        // instead of showing "playing" with no audio.
+                        playback.stop()
                         presentFailure(e)
                         return@launch
                     }
@@ -688,6 +704,9 @@ class ReceiverViewModel(
             }
             isReconnecting = false
             reconnectAttempt = 0
+            // Retries exhausted: the pipeline is still fed by a connection that
+            // keeps erroring, so stop it instead of advertising playback.
+            playback.stop()
             autoReconnectExhausted = true
             error = exhaustionError(target, ReconnectPolicy.MAX_ATTEMPTS)
             state = ConnectionState.ERROR
